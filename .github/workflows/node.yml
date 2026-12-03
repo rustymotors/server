@@ -29,6 +29,7 @@ jobs:
                   npm run coverage
               env:
                   PLS_HOST: localhost
+                  PLS_PORT: 7003
                   CODECOV_UPLOAD_BUNDLE_TOKEN: ${{ secrets.CODECOV_UPLOAD_BUNDLE_TOKEN }}
             - name: Codecov install cli
               if: ${{ always() }}
