@@ -1,8 +1,10 @@
-import { MessageNode, OldServerMessage } from 'rusty-motors-shared';
+import { MessageNode } from 'rusty-motors-shared';
 import { EntryFeePurseMessage, PurseEntry } from './EntryFeePurseMessage.js';
 import { LobbyInfo, LobbyMessage } from './LobbyMessage.js';
-import type { MessageHandlerArgs, MessageHandlerResult } from './handlers.js';
+import type { MessageHandlerArgs, MessageHandlerResult } from './types.js';
 import { getServerLogger } from 'rusty-motors-shared';
+
+const RACES_SIM_TIMETRIAL = 19
 
 /**
  * @param {MessageHandlerArgs} args
@@ -46,12 +48,17 @@ async function _getLobbies({
     const lobby1 = new LobbyInfo();
     lobby1._lobbyId = 10001;
     lobby1._lobbyName = 'MC100';
-    lobby1._raceTypeId = 17; // TESTDRIVE
+    lobby1._raceTypeId = RACES_SIM_TIMETRIAL;
     lobby1._elementId = 25; // TrackId
     lobby1._turfName = 'Hillvally Zoom';
     lobby1._topDog = 'Drazi Crendraven';
     lobby1._maxNumberPlayers = 8;
     lobby1._defaultNight = 1;
+    lobby1._defaultWeather = 1
+    lobby1._defaultNumberOfLaps = 3
+    lobby1._defaultNumberRounds = 1
+    lobby1._defaultTraffic =true
+    lobby1._defaultDamage = true
 
     log.debug(`[${connectionId}] Sending lobby: ${lobby1.toString()}`);
 
@@ -77,11 +84,11 @@ async function _getLobbies({
         `[${connectionId}] Sending purseEntryResponse: ${purseEntryResponse.toString()}`,
     );
 
-    const perseEntriesResponsePacket = new OldServerMessage();
-    perseEntriesResponsePacket._header.sequence = packet.sequenceNumber;
-    perseEntriesResponsePacket._header.flags = 8;
+    const perseEntriesResponsePacket = new MessageNode();
+    perseEntriesResponsePacket.sequence = packet.sequenceNumber;
+    perseEntriesResponsePacket.setPayloadEncryption(true);
 
-    perseEntriesResponsePacket.setBuffer(purseEntryResponse.serialize());
+    perseEntriesResponsePacket.setDataBuffer(purseEntryResponse.serialize());
 
     return {
         connectionId,

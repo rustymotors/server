@@ -1,21 +1,17 @@
 import { Bytable } from './Bytable.js';
 import { BytableBase } from './BytableBase.js';
 import { BytableBuffer } from './BytableBuffer.js';
+import { BytableChannelData } from './BytableChannelData.js';
 import { BytableByte } from './BytableByte.js';
-import { BytableContainer, BytableShortContainer } from './BytableContainer.js';
+import { BytableContainer, BytablePString, BytableShortContainer } from './BytableContainer.js';
 import { BytableCString } from './BytableCString.js';
+import { BareCString } from './BareCString.js';
+import { BytableBitField } from './BytableBitField.js';
 import { BytableData } from './BytableData.js';
 import { BytableDword } from './BytableDword.js';
 import { BytableHeader } from './BytableHeader.js';
 import { BytableWord } from './BytableWord.js';
 import { BytableObject } from './types.js';
-import {RawMessage} from 'rusty-motors-shared'
-
-// Type for RawMessage-like objects to avoid circular dependency with rusty-motors-shared
-interface SerializableMessage {
-    serialize(): Buffer;
-}
-
 // Simple logger fallback to avoid circular dependency
 function logError(name: string, msg: string, meta?: any): void {
     console.error(`[${name}]`, msg, meta || '');
@@ -150,8 +146,7 @@ export class BytableStructure extends BytableBase implements BytableObject {
 }
 
 export const BytableFieldTypes = {
-    ZeroTerminatedString: BytableContainer,
-    String: BytableContainer,
+    PString: BytablePString,
     Dword: BytableDword,
     Container: BytableContainer,
     PrefixedString2: BytableShortContainer,
@@ -161,6 +156,9 @@ export const BytableFieldTypes = {
     Short: BytableWord,
     Buffer: BytableBuffer,
     CString: BytableCString,
+    BareCString: BareCString,
+    BitField: BytableBitField,
+    ChannelData: BytableChannelData,
 };
 export class BytableMessage extends Bytable {
     protected header_: BytableHeader = new BytableHeader();
@@ -181,7 +179,7 @@ export class BytableMessage extends Bytable {
         ]);
     }
 
-    static FromRawMessage(raw: RawMessage) {
+    static FromRawMessage(raw: { serialize(): Buffer }) {
         const packetResult = new BytableMessage();
         packetResult.setSerializeOrder([{ name: 'data', field: 'Buffer' }]);
         packetResult.setVersion(0);

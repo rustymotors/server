@@ -1,13 +1,9 @@
 import { BytableMessage } from '@rustymotors/binary';
-import * as Sentry from "@sentry/node"
+import { ServerLogger } from '@rustymotors/logging';
 import {
     getServerLogger,
-    type ServerLogger,
-    GameServerListMessage,
-    GameServerInfo,
-    RawMessage,
-    ChannelCreated,
 } from 'rusty-motors-shared';
+import { createGameServersListMessage } from './createGameServersListMessage.js';
 export async function handleSendGameServersList({
     connectionId,
     message,
@@ -29,69 +25,25 @@ export async function handleSendGameServersList({
         });
 
         // l
-        log.debug(`User requested sendGameServerList`,{
+        log.debug(`User requested sendGameServerList`, {
             connectionId,
         })
 
         // TODO: Actually have servers
-        const responsePackets = []
-
-        const channelCreatedMessage = new RawMessage();
-        channelCreatedMessage.id = 0x20e
-        const channelCreatedBody = new ChannelCreated();
-        channelCreatedBody.commId = 2;
-        channelCreatedBody.riff = 'RACE';
-        channelCreatedBody.protocol = 33;
-        // channelCreatedBody.channelData = Buffer.alloc(256);
-        channelCreatedBody.channelType = 3;
-        channelCreatedBody.maxReadyPlayers = 8;
-
-
-        channelCreatedMessage.data = channelCreatedBody.serialize();
-        const channelCreatedBytable = new BytableMessage();
-        channelCreatedBytable.setSerializeOrder([
-            { name: 'data', field: 'Buffer' },
-        ]);
-        channelCreatedBytable.setVersion(0);
-        channelCreatedBytable.deserialize(channelCreatedMessage.serialize());
-
         // ppp
-        const outgoingGameMessage = new GameServerListMessage();
-
-        outgoingGameMessage.id = 0x402;
-
-        const gameServer1 = new GameServerInfo('RACE', '71.186.155.248');
-
-        outgoingGameMessage.add(gameServer1);
-
-        log.debug(
-            `Sending gameserver response[serialize]: ${JSON.stringify(gameServer1)}`,
-            { connectionId },
-        );
-
-        // Build the packet
-        const gameServerListMessage = new BytableMessage();
-        gameServerListMessage.setSerializeOrder([{ name: 'data', field: 'Buffer' }]);
-        gameServerListMessage.setVersion(0);
-        gameServerListMessage.deserialize(outgoingGameMessage.serialize());
-
-        log.debug(
-            `Sending gameserver response[serialize2]: ${gameServerListMessage.serialize().toString('hex')}`,
-            { connectionId },
-        );
-
-        responsePackets.push(gameServerListMessage)
+        const gameServerListMessage = createGameServersListMessage(log, connectionId);
 
         return {
             connectionId,
-            messages: responsePackets,
+            messages: [gameServerListMessage],
         };
     } catch (error) {
         const err = Error(
             `[${connectionId}] Error handling NPS_SEND_GAME_SERVERS_LIST: ${String(error)}`,
         );
         err.cause = error;
-        Sentry.captureException(err)
         throw err;
     }
 }
+
+

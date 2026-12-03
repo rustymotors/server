@@ -19,8 +19,8 @@ import { BytableBuffer } from '@rustymotors/binary';
 import {
     PersonaList,
     PersonaMapsMessage,
-    PersonaRecord,
 } from './PersonaMapsMessage.js';
+import { PersonaRecord } from "./PersonaRecord.js";
 import { getServerLogger } from 'rusty-motors-shared';
 import { personaRecords } from '../shared/personaRecords.js';
 
@@ -61,6 +61,8 @@ async function getPersonaMapsByCustomerId(
 > {
     switch (customerId) {
         case 5551212:
+            return getPersonasByCustomerId(customerId);
+        case 21188:
             return getPersonasByCustomerId(customerId);
         default:
             return [];
@@ -136,9 +138,9 @@ export async function getPersonaMaps({
             );
         });
 
-        personaMapsMessage._header.id = 0x607;
+        personaMapsMessage.header.setId(0x607);
         personaMapsMessage._personaRecords = personaList;
-        personaMapsMessage.setBuffer(personaList.serialize());
+        personaMapsMessage.data = personaList.serialize();
         log.debug(
             `PersonaMapsMessage object from _npsGetPersonaMaps',
             ${JSON.stringify({

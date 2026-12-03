@@ -14,13 +14,13 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import * as Sentry from "@sentry/node";
 import { Gateway } from "rusty-motors-gateway";
 import {
     getServerLogger,
     verifyLegacyCipherSupport,
     getServerConfiguration,
     databaseProvider,
+    requireEnv,
 } from "rusty-motors-shared";
 import { createDatabaseServices } from "rusty-motors-database";
 
@@ -31,13 +31,8 @@ function main() {
         verifyLegacyCipherSupport();
 
         // Initialize database services from environment (12-factor app pattern)
-        const databaseUrl = process.env['DATABASE_URL'];
+        const { DATABASE_URL: databaseUrl } = requireEnv(['DATABASE_URL']);
         const sqlitePath = process.env['SQLITE_PATH'] ?? 'data/lotus.db';
-
-        if (!databaseUrl) {
-            coreLogger.error('DATABASE_URL environment variable is required');
-            process.exit(1);
-        }
 
         // Create and register injectable database services
         const dbServices = createDatabaseServices({
@@ -84,7 +79,6 @@ function main() {
 
         gatewayServer.start();
     } catch (err) {
-        Sentry.captureException(err);
         coreLogger.error(`Error in core server: ${String(err)}`);
         process.exitCode = 1;
         return;

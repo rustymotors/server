@@ -1,6 +1,4 @@
-import { GamePacket } from 'rusty-motors-protocol';
 import { type BytableMessage, createRawMessage } from '@rustymotors/binary';
-import * as Sentry from '@sentry/node';
 import {
     getServerLogger,
     type messageQueueItem,
@@ -10,10 +8,13 @@ import {
     getSocketQueue,
     addSocketPair,
     resolveMessageId,
+    leaveAllChannels,
 } from 'rusty-motors-shared';
+import { bindLogContext } from '@rustymotors/logging';
 import { messageStats } from './GatewayServer.js';
 import { getSessionRecorder } from './session/SessionRecorderIntegration.js';
 import { getServiceRegistry, type Serializable } from './routing/ServiceRegistry.js';
+import { popPacketFromBuffer } from './network/packetDetectionHelpers.js';
 
 const suppressPing = process.env['MCO_LOG_SUPPRESS_PING'] === 'true';
 
@@ -34,6 +35,8 @@ export async function npsPortRouter({
     const { socket, connectionId, localPort } = taggedSocket;
 
     const port = localPort;
+
+    const connectionState = { validated: false };
 
     const receiveQueue = new MessageQueue(
         'npsIn',
@@ -61,6 +64,7 @@ export async function npsPortRouter({
                     taggedSocket.connectionId,
                     taggedSocket.localPort,
                     taggedSocket,
+                    connectionState,
                 );
             } catch (err) {
                 log.error(`Error receiving item: ${err}`);
@@ -115,44 +119,70 @@ export async function npsPortRouter({
         });
     }
 
-    // Handle the socket connection here
-    socket.on('data', async (data) => {
-        receiveQueue.put({
-            sequenceNo: -1,
-            data,
-        });
-    });
+    // Handle the socket connection here. Each listener is wrapped with
+    // bindLogContext so that when the OS/libuv fires the event later (in an
+    // async context outside the connection's ALS frame), the listener still
+    // emits logs scoped to this connection.
+    socket.on(
+        'data',
+        bindLogContext(async (data) => {
+            receiveQueue.put({
+                sequenceNo: -1,
+                data,
+            });
+        }),
+    );
 
-    socket.on('end', () => {
-        // Record disconnect if recording is enabled
-        const recorder = getSessionRecorder();
-        if (recorder?.isRecordingEnabled()) {
-            recorder.recordDisconnect(taggedSocket.connectionId, taggedSocket.localPort);
-            // Auto-save session on disconnect
-            recorder.saveSession(taggedSocket.connectionId, `Auto-saved on disconnect`);
-        }
-        const baseId = taggedSocket.connectionId.split(':')[0];
-        log.info(`[${baseId}] Disconnected on port ${taggedSocket.localPort}`);
-        receiveQueue.exit();
-    });
-
-    socket.on('error', (error) => {
-        if (error.message.includes('ECONNRESET')) {
-            log.debug(`[${connectionId}] Connection reset by client`);
-            // Still save the session on reset - client likes to RST instead of FIN
+    socket.on(
+        'end',
+        bindLogContext(() => {
+            // Record disconnect if recording is enabled
             const recorder = getSessionRecorder();
             if (recorder?.isRecordingEnabled()) {
-                recorder.recordDisconnect(taggedSocket.connectionId, taggedSocket.localPort);
-                recorder.saveSession(taggedSocket.connectionId, `Auto-saved on ECONNRESET`);
+                recorder.recordDisconnect(
+                    taggedSocket.connectionId,
+                    taggedSocket.localPort,
+                );
+                // Auto-save session on disconnect
+                recorder.saveSession(
+                    taggedSocket.connectionId,
+                    `Auto-saved on disconnect`,
+                );
             }
+            leaveAllChannels(taggedSocket.connectionId);
+            const baseId = taggedSocket.connectionId.split(':')[0];
+            log.info(`[${baseId}] Disconnected on port ${taggedSocket.localPort}`);
+            receiveQueue.exit();
+        }),
+    );
+
+    socket.on(
+        'error',
+        bindLogContext((error) => {
+            if (error.message.includes('ECONNRESET')) {
+                log.debug(`[${connectionId}] Connection reset by client`);
+                leaveAllChannels(taggedSocket.connectionId);
+                // Still save the session on reset - client likes to RST instead of FIN
+                const recorder = getSessionRecorder();
+                if (recorder?.isRecordingEnabled()) {
+                    recorder.recordDisconnect(
+                        taggedSocket.connectionId,
+                        taggedSocket.localPort,
+                    );
+                    recorder.saveSession(
+                        taggedSocket.connectionId,
+                        `Auto-saved on ECONNRESET`,
+                    );
+                }
+                receiveQueue.exit();
+                sendQueue.exit();
+                return;
+            }
+            log.error(`[${connectionId}] Socket error: ${error}`);
             receiveQueue.exit();
             sendQueue.exit();
-            return;
-        }
-        log.error(`[${connectionId}] Socket error: ${error}`);
-        receiveQueue.exit();
-        sendQueue.exit();
-    });
+        }),
+    );
 }
 
 /**
@@ -197,6 +227,7 @@ export async function processSocketData(
     id: string,
     port: number,
     socket: TaggedSocket,
+    connectionState?: { validated: boolean },
 ): Promise<void> {
     // Early tossing of known bad packets
     if (!isPacketValid(data) && 'end' in socket.socket) {
@@ -207,89 +238,39 @@ export async function processSocketData(
     try {
         log.debug(`[${id}] Received data (${data.length}B): ${data.toString('hex')}`);
 
-        const separator = Buffer.from([0x11, 0x01]);
-        const packets = splitDataIntoPackets(data, separator, log, id);
+        let packet: Buffer = Buffer.alloc(0);
+        let remainingData = data;
 
-        for (const packet of packets) {
-            if (packet.byteLength === 0) {
-                log.warn(`BUG: We recieved an empty packet from the splitter`);
-                continue;
-            }
+        while (remainingData.length > 0) {
+            const r = popPacketFromBuffer(remainingData);
+            packet = r.packet;
+            remainingData = r.remainingBuffer;
+
+            log.debug(`[${id}] Extracted packet (${packet.length}B): ${packet.toString('hex')}`);
+
             const initialPacket = parseInitialMessage(packet, log);
-            handlePacketRouting(id, port, initialPacket, log);
+            await routeInitialMessage(id, port, initialPacket, log);
+            if (connectionState) connectionState.validated = true;
         }
     } catch (error) {
-        handleSocketError(error, log, id);
+        handleSocketError(error, log, id, connectionState?.validated ?? false);
     }
 }
 
-/**
- * Splits data into packets based on a separator.
- */
-function splitDataIntoPackets(
-    data: Buffer,
-    separator: Buffer,
-    log: ServerLogger,
-    id: string,
-): Buffer[] {
-    const packetsArray = data.toString('hex').split(separator.toString('hex'));
-    const packetCount = packetsArray.length;
-    let packets: Buffer[];
-
-    if (packetCount > 1) {
-        log.debug(`[${id}] ${packetCount} packets detected, splitting`);
-        packets = packetsArray.map((packet: string) => {
-            if (packet.length > 0) {
-                return Buffer.concat([
-                    Buffer.from([0x11, 0x01]),
-                    Buffer.from(packet, 'hex'),
-                ]);
-            }
-            return Buffer.alloc(0);
-        });
-        packets = removeEmptyEntries(packets);
-    } else {
-        packets = packetsArray.map((packet: string) => {
-            return Buffer.from(packet, 'hex');
-        });
-    }
-    return packets;
-
-    function removeEmptyEntries(packets: Buffer<ArrayBufferLike>[]) {
-        packets = packets.filter((packet: Buffer | undefined) => {
-            return packet && packet.byteLength > 2;
-        });
-        return packets;
-    }
-}
-
-/**
- * Handles packet routing by routing an initial message and sending a response
- * through a socket while logging any errors.
- */
-function handlePacketRouting(
-    id: string,
-    port: number,
-    initialPacket: BytableMessage,
-    log: ServerLogger = getServerLogger('gateway'),
-): void {
-    // routeInitialMessage is async but we don't await it (fire-and-forget)
-    // Add catch handler to prevent unhandled promise rejections
-    // Errors are already caught and logged inside routeInitialMessage
-    routeInitialMessage(id, port, initialPacket, log).catch((error) => {
-        log.error(`[${id}] Unhandled error in routeInitialMessage promise: ${String(error)}`);
-    });
-}
 
 function handleSocketError(
     error: unknown,
     log: ServerLogger,
     id: string,
+    validated = false,
 ): void {
+    if (!validated) {
+        log.debug(`[${id}] Pre-handshake error (crawler?): ${error}`);
+        return;
+    }
     if (error instanceof RangeError) {
         log.warn(`[${id}] Error parsing initial nps message: ${error}`);
     } else {
-        Sentry.captureException(error);
         log.error(`[${id}] Error handling data: ${error}`);
     }
 }
@@ -299,7 +280,7 @@ function handleSocketError(
  */
 function parseInitialMessage(
     data: Buffer,
-    log: ServerLogger = getServerLogger('gateway'),
+    _log: ServerLogger = getServerLogger('gateway'),
 ): BytableMessage {
     try {
         const message = createRawMessage();
@@ -315,11 +296,9 @@ function parseInitialMessage(
 
         return message;
     } catch (error) {
-        const err = new Error(`Error parsing initial message: ${error}`, {
+        throw new Error(`Error parsing initial message: ${error}`, {
             cause: error,
         });
-        log.error((err as Error).message);
-        throw err;
     }
 }
 
@@ -356,10 +335,8 @@ async function routeInitialMessage(
         const serviceName = registry.getServiceName(port) ?? 'unknown';
 
         if (!handler) {
-            const packet = new GamePacket();
-            packet.deserialize(initialPacket.serialize());
             log.warn(
-                `[${id}] No handler found for port ${port}: ${packet.serialize().toString('hex')}`,
+                `[${id}] No handler found for port ${port}: ${initialPacket.serialize().toString('hex')}`,
             );
             return;
         }
@@ -376,7 +353,6 @@ async function routeInitialMessage(
 
             responses = result.messages as Serializable[];
         } catch (error) {
-            Sentry.captureException(error);
             log.error(`Error handling ${serviceName} packet`, {
                 connectionId: id,
                 port,
@@ -406,6 +382,5 @@ async function routeInitialMessage(
             port,
             error: error instanceof Error ? error.message : String(error),
         });
-        Sentry.captureException(error);
     }
 }

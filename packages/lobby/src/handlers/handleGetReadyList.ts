@@ -1,7 +1,6 @@
 import { BytableMessage } from '@rustymotors/binary';
 import {
     getServerLogger,
-    RawMessage,
     type ServerLogger,
     ReadyForGame,
     ReadyForGameList,
@@ -32,17 +31,18 @@ export async function handleGetReadyList({
         requestedCommId,
     });
 
-    const player1 = new ReadyForGame(requestedCommId, 21, false, true);
+    const player1 = new ReadyForGame(requestedCommId, 21, true, true);
 
     const readyList = new ReadyForGameList(player1.sizeOf);
-    readyList.add(player1)
+    readyList.add(player1);
 
-    const response = new RawMessage();
-    response.id = 0x210;
-    response.data = readyList.serialize();
+    const body = readyList.serialize();
 
     const responsePacket = new BytableMessage();
-    responsePacket.deserialize(response.serialize());
+    responsePacket.setSerializeOrder([{ name: 'data', field: 'Buffer' }]);
+    responsePacket.setVersion(0);
+    responsePacket.header.setId(0x210);
+    responsePacket.setFieldValueByName('data', body);
 
     return {
         connectionId,

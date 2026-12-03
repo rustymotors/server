@@ -1,6 +1,5 @@
 import type { DatabasePool } from 'slonik';
 import { getDatabase } from '../services/database.js';
-import * as Sentry from '@sentry/node';
 import { getServerLogger } from 'rusty-motors-shared';
 import { buildVehiclePartTree, saveVehicle, saveVehiclePartTree } from '../cache.js';
 
@@ -19,65 +18,23 @@ async function ensureDatabase() {
 
 const log = getServerLogger('createNewCar');
 
-// async function playerExists(playerId: number): Promise<boolean> {
-//     return Sentry.startSpan(
-//         {
-//             name: 'Get player',
-//             op: 'db.query',
-//             attributes: {
-//                 sql: 'SELECT 1 FROM player WHERE player_id = ${playerId}',
-//                 db: 'postgres',
-//             },
-//         },
-//         async () => {
-//             return slonik.exists(sql.typeAlias('id')`
-//         SELECT 1 FROM player WHERE player_id = ${playerId}
-//     `);
-//         },
-//     );
-// }
-
 async function skinExists(skinId: number): Promise<boolean> {
     const { slonik, sql } = await ensureDatabase();
-    return Sentry.startSpan(
-        {
-            name: 'skinExists',
-            op: 'db.query',
-            attributes: {
-                sql: 'SELECT 1 FROM pt_skin WHERE skin_id = ${skinId}',
-                db: 'postgres',
-            },
-        },
-        async () => {
-            return slonik.exists(sql.typeAlias('id')`
+    return slonik.exists(sql.typeAlias('id')`
         SELECT 1 FROM pt_skin WHERE skin_id = ${skinId}
     `);
-        },
-    );
 }
 
 async function getAbstractPartTypeIDForBrandedPartID(
     connection: DatabasePool,
     brandedPartId: number,
 ): Promise<number> {
-    const abstractPartTypeId = await Sentry.startSpan(
-        {
-            name: 'GetAbstractPartTypeIDForBrandedPartID',
-            op: 'db.query',
-            attributes: {
-                sql: 'SELECT pt.abstract_part_type_id FROM branded_part bp inner join part_type pt on bp.part_type_id = pt.part_type_id WHERE bp.branded_part_id = ${brandedPartId}',
-                db: 'postgres',
-            },
-        },
-        async () => {
-            return connection.one(sql.typeAlias('abstractPartType')`
-        SELECT pt.abstract_part_type_id 
+    const abstractPartTypeId = await connection.one(sql.typeAlias('abstractPartType')`
+        SELECT pt.abstract_part_type_id
         FROM branded_part bp
         inner join part_type pt on bp.part_type_id = pt.part_type_id
         WHERE bp.branded_part_id = ${brandedPartId}
     `);
-        },
-    );
 
     if (!abstractPartTypeId) {
         log.error(`branded part with id ${brandedPartId} does not exist`);
@@ -395,31 +352,6 @@ export type DBPart = {
 //     );
 // }
 
-// async function getNextSq(
-//     connection: DatabaseTransactionConnection,
-//     seqName: string,
-// ) {
-//     return await Sentry.startSpan(
-//         {
-//             name: 'Get next part id',
-//             op: 'db.query',
-//             attributes: {
-//                 sql: "SELECT nextval('part_partid_seq')",
-//                 db: 'postgres',
-//             },
-//         },
-//         async () => {
-//             return Number(
-//                 (
-//                     await connection.one(sql.typeAlias('nextPartId')`
-//                 SELECT nextval(${seqName})
-//             `)
-//                 ).nextval,
-//             );
-//         },
-//     );
-// }
-
 export type PartEntry = {
     partId: number;
     parentPartId: number | null;
@@ -460,20 +392,11 @@ export async function getVehicleAndParts(
     }
 
     // Get the vehicle record
-    const rawVehicleRecord = await Sentry.startSpan(
-        {
-            name: 'Get vehicle and parts',
-            op: 'db.query',
-            attributes: {
-                sql: 'SELECT * FROM vehicle WHERE vehicle_id = ${vehicleId}',
-                db: 'postgres',
-            },
-        },
-        async (): Promise<VehicleRecord> => {
+    const rawVehicleRecord = await (async (): Promise<VehicleRecord> => {
             const vehicle = await slonik.one(sql.typeAlias('vehicleWithOwner')`
-        SELECT v.*, p.owner_id 
+        SELECT v.*, p.owner_id
 from public.vehicle v
-inner join public.part p on p.part_id = v.vehicle_id 
+inner join public.part p on p.part_id = v.vehicle_id
 where v.vehicle_id = ${vehicleId}
     `);
 
@@ -492,8 +415,7 @@ where v.vehicle_id = ${vehicleId}
                 ownerId: vehicle.owner_id,
                 parts: [],
             };
-        },
-    );
+        })();
 
     if (!rawVehicleRecord) {
         log.error(`Vehicle with id ${vehicleId} not found`);
@@ -509,20 +431,11 @@ where v.vehicle_id = ${vehicleId}
     vehicle.ownerId = rawVehicleRecord.ownerId;
 
     // Get the parts for the vehicle
-    const parts = await Sentry.startSpan(
-        {
-            name: 'Get vehicle and parts',
-            op: 'db.query',
-            attributes: {
-                sql: 'SELECT * FROM part WHERE part_id = ${vehicleId} OR parent_part_id = ${vehicleId}',
-                db: 'postgres',
-            },
-        },
-        async (): Promise<PartEntry[]> => {
+    const parts = await (async (): Promise<PartEntry[]> => {
             const parts = [];
             const rawParts = await slonik.many(sql.typeAlias('part')`
-        SELECT * 
-        FROM part p1 
+        SELECT *
+        FROM part p1
         inner join part p2 on p1.part_id = p2.parent_part_id
         WHERE p1.part_id = ${vehicleId} OR p1.parent_part_id = ${vehicleId}
     `);
@@ -544,8 +457,7 @@ where v.vehicle_id = ${vehicleId}
                 });
             }
             return parts;
-        },
-    );
+        })();
 
     if (parts.length === 0) {
         log.error(`No parts found for vehicle with id ${vehicleId}`);
@@ -576,38 +488,26 @@ export async function getOwnedVehiclesForPerson(
     }[]
 > {
     const { slonik, sql } = await ensureDatabase();
-    return Sentry.startSpan(
-        {
-            name: 'Get owned vehicles for person',
-            op: 'db.query',
-            attributes: {
-                sql: 'SELECT p.part_id, p.parent_part_id, p.branded_part_id, p.attachment_point_id, p.owner_id, p.part_name, p.repair_cost, p.scrap_value from public.part p inner join public.vehicle v on v.vehicle_id = p.part_id where p.owner_id = ${personId}',
-                db: 'postgres',
-            },
-        },
-        async () => {
-            const cars = [];
-            const parts = await slonik.any(sql.typeAlias('part')`
-        SELECT p.part_id, p.branded_part_id, p.attachment_point_id, p.owner_id, p.part_name, p.repair_cost, p.scrap_value 
-from public.part p 
-inner join public.vehicle v on v.vehicle_id = p.part_id 
+    const cars = [];
+    const parts = await slonik.any(sql.typeAlias('part')`
+        SELECT p.part_id, p.branded_part_id, p.attachment_point_id, p.owner_id, p.part_name, p.repair_cost, p.scrap_value
+from public.part p
+inner join public.vehicle v on v.vehicle_id = p.part_id
 where p.owner_id = ${personId};
     `);
-            for (const part of parts) {
-                cars.push({
-                    partId: part.part_id,
-                    parentPartId: null,
-                    brandedPartId: part.branded_part_id,
-                    percentDamage: 0,
-                    itemWear: 0,
-                    attachmentPointId: part.attachment_point_id,
-                    ownerId: part.owner_id,
-                    partName: part.part_name,
-                    repairCost: part.repair_cost,
-                    scrapValue: part.scrap_value,
-                });
-            }
-            return cars;
-        },
-    );
+    for (const part of parts) {
+        cars.push({
+            partId: part.part_id,
+            parentPartId: null,
+            brandedPartId: part.branded_part_id,
+            percentDamage: 0,
+            itemWear: 0,
+            attachmentPointId: part.attachment_point_id,
+            ownerId: part.owner_id,
+            partName: part.part_name,
+            repairCost: part.repair_cost,
+            scrapValue: part.scrap_value,
+        });
+    }
+    return cars;
 }

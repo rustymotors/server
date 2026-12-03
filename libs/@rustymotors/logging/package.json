@@ -5,8 +5,17 @@
 	"type": "module",
 	"main": "src/index.js",
 	"typings": "src/index.d.ts",
+	"scripts": {
+		"check": "tsc",
+		"test": "vitest run"
+	},
 	"dependencies": {
+		"@vitest/coverage-v8": "^4.1.5",
+		"@vitest/ui": "^4.1.5",
 		"winston": "^3.18.3",
 		"winston-daily-rotate-file": "^5.0.0"
+	},
+	"devDependencies": {
+		"vitest": "^4.1.5"
 	}
 }
