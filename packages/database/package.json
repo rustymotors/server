@@ -14,23 +14,27 @@
 		"format": "npx @biomejs/biome format --write .",
 		"test": "vitest run --coverage",
 		"types:db": "npx @databases/pg-schema-cli --directory src/__generated__",
-        "build": "tsc"
+		"migrate": "vendor/goose --dir ./migrations up",
+		"build": "tsc"
 	},
 	"keywords": [],
 	"author": "",
 	"license": "AGPL-3.0",
 	"dependencies": {
+		"@rustymotors/binary": "file:libs/@rustymotors/binary",
 		"@types/pg": "^8.15.4",
+		"@vitest/ui": "^4.1.5",
 		"pg": "^8.16.2",
 		"pg-hstore": "^2.3.4",
-		"sequelize": "^6.37.7"
+		"sequelize": "^6.37.7",
+		"winston-daily-rotate-file": "^5.0.0"
 	},
 	"directories": {
 		"test": "test"
 	},
 	"description": "",
 	"devDependencies": {
-		"@vitest/coverage-v8": "3.2.4",
-		"vitest": "^3.2.4"
+		"@vitest/coverage-v8": "^4.1.5",
+		"vitest": "^4.1.5"
 	}
 }

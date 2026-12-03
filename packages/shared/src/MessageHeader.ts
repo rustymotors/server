@@ -1,6 +1,6 @@
-import { SerializedBufferOld } from "./SerializedBufferOld.js";
+import { BytableBuffer } from "@rustymotors/binary";
 
-export class MessageHeader extends SerializedBufferOld {
+export class MessageHeader extends BytableBuffer {
 	_size: number;
 	_messageId: number;
 	_messageLength: number;
@@ -23,7 +23,7 @@ export class MessageHeader extends SerializedBufferOld {
 		return this._size;
 	}
 
-	override size() {
+	size() {
 		return this._size;
 	}
 
@@ -39,30 +39,19 @@ export class MessageHeader extends SerializedBufferOld {
 	 * @param {Buffer} buffer
 	 * @returns {MessageHeader}
 	 */
-	override deserialize(buffer: Buffer): MessageHeader {
-		this._messageId = buffer.readInt16BE(0);
-		this._messageLength = buffer.readInt16BE(2);
+	override deserialize(buffer: Buffer): this {
+		this._messageId = buffer.readUInt16BE(0);
+		this._messageLength = buffer.readUInt16BE(2);
 		return this;
 	}
 
 	override serialize() {
 		const buffer = Buffer.alloc(4);
-		buffer.writeInt16BE(this._messageId, 0);
-		buffer.writeInt16BE(this._messageLength, 2);
+		buffer.writeUInt16BE(this._messageId, 0);
+		buffer.writeUInt16BE(this._messageLength, 2);
 		return buffer;
 	}
 
-	/**
-	 * @param {Buffer} buffer
-	 * @returns {MessageHeader}
-	 */
-	override _doDeserialize(buffer: Buffer): MessageHeader {
-		return this.deserialize(buffer);
-	}
-
-	override _doSerialize() {
-		return this.serialize();
-	}
 
 	override toString() {
 		return `MessageHeader: ${JSON.stringify({

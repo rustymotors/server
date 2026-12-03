@@ -1,0 +1,12 @@
+{
+    "name": "@rustymotors/protocol",
+    "version": "0.0.1",
+    "private": true,
+    "dependencies": {
+        "@rustymotors/logging": "",
+        "rusty-motors-shared": ""
+    },
+    "type": "module",
+    "main": "src/index.js",
+    "typings": "src/index.d.ts"
+}

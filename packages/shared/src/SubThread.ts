@@ -3,7 +3,7 @@
  */
 
 import { EventEmitter } from "node:events";
-import { getServerLogger, ServerLogger } from "rusty-motors-shared";
+import { type ServerLogger, getServerLogger } from "rusty-motors-shared";
 
 
 export class SubThread extends EventEmitter {

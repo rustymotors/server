@@ -1,0 +1,12 @@
+import type { GameMessageOpCode } from "rusty-motors-shared";
+import { NPS_LOGINCLIENT_COMMANDS } from "./NPS_LOGINCLIENT_COMMANDS.js";
+
+/**
+ * @export
+ * @readonly
+ * @type {TNPS_COMMAND_MAP[]}
+ */
+
+export const NPS_LOGIN_COMMANDS: GameMessageOpCode[] = [
+	...NPS_LOGINCLIENT_COMMANDS,
+];

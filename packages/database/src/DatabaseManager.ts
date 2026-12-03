@@ -1,12 +1,20 @@
-import type { ConnectionRecord } from "rusty-motors-shared";
-import { Sequelize } from "sequelize";
-
-
+import type {
+    ConnectionRecord,
+    UserInfo,
+    IRunningServerInfo,
+    DatabaseManager,
+} from 'rusty-motors-shared';
+import { Sequelize } from 'sequelize';
 
 // This is a fake database table that holds sessions of currently logged in users
 const _sessions: ConnectionRecord[] = [];
 // This is a fake database table that holds user data
-const _users: Map<number, Buffer> = new Map();
+const _users: Map<number, UserInfo> = new Map();
+// This is a fake database table to host the username on each connection
+const _connections: Map<string, number> = new Map();
+
+// This is a fake database table to host the game servers
+const _gameServers: Map<number, IRunningServerInfo> = new Map();
 
 /**
  * @module Database
@@ -15,18 +23,42 @@ const _users: Map<number, Buffer> = new Map();
 /**
  * Update a user record in the database
 
-* @throws {Error} If the user record is not found
+* @throws {Error} If unable to set or update
  */
+async function updateGameServer(
+    commId: number,
+    gameServer: IRunningServerInfo,
+): Promise<void> {
+    try {
+        _gameServers.set(commId, gameServer);
+        return Promise.resolve();
+    } catch (error) {
+        throw Error(`Error updating user: ${String(error)}`);
+    }
+}
+
+async function getGameServers(): Promise<IRunningServerInfo[]> {
+    const gameServersArr = [];
+    for (const server of _gameServers.values()) {
+        gameServersArr.push(server);
+    }
+    return Promise.resolve(gameServersArr);
+}
+
 async function updateUser(user: {
-	userId: number;
-	userData: Buffer;
+    userId: number;
+    userInfo: UserInfo;
 }): Promise<void> {
-	try {
-		_users.set(user.userId, user.userData);
-		return Promise.resolve();
-	} catch (error) {
-		throw Error(`Error updating user: ${String(error)}`);
-	}
+    try {
+        _users.set(user.userId, user.userInfo);
+        return Promise.resolve();
+    } catch (error) {
+        throw Error(`Error updating user: ${String(error)}`);
+    }
+}
+
+async function getUser(userId: number): Promise<UserInfo | undefined> {
+    return Promise.resolve(_users.get(userId));
 }
 
 /**
@@ -35,15 +67,15 @@ async function updateUser(user: {
  * @throws {Error} If the session key is not found
  */
 async function fetchSessionKeyByCustomerId(
-	customerId: number,
+    customerId: number,
 ): Promise<ConnectionRecord> {
-	const record = _sessions.find((session) => {
-		return session.customerId === customerId;
-	});
-	if (typeof record === "undefined") {
-		throw Error(`Session key not found for customer ${customerId}`);
-	}
-	return Promise.resolve(record);
+    const record = _sessions.find((session) => {
+        return session.customerId === customerId;
+    });
+    if (typeof record === 'undefined') {
+        throw Error(`Session key not found for customer ${customerId}`);
+    }
+    return Promise.resolve(record);
 }
 
 /**
@@ -56,28 +88,28 @@ async function fetchSessionKeyByCustomerId(
  * @returns {Promise<void>}
  */
 async function updateSessionKey(
-	customerId: number,
-	sessionKey: string,
-	contextId: string,
-	connectionId: string,
+    customerId: number,
+    sessionKey: string,
+    contextId: string,
+    connectionId: string,
 ): Promise<void> {
-	const sKey = sessionKey.slice(0, 16);
+    const sKey = sessionKey.slice(0, 16);
 
-	const updatedSession: ConnectionRecord = {
-		customerId,
-		sessionKey,
-		sKey,
-		contextId,
-		connectionId,
-	};
+    const updatedSession: ConnectionRecord = {
+        customerId,
+        sessionKey,
+        sKey,
+        contextId,
+        connectionId,
+    };
 
-	const record = _sessions.findIndex((session) => {
-		return session.customerId === customerId;
-	});
+    const record = _sessions.findIndex((session) => {
+        return session.customerId === customerId;
+    });
 
-	_sessions.splice(record, 1, updatedSession);
+    _sessions.splice(record, 1, updatedSession);
 
-	return Promise.resolve();
+    return Promise.resolve();
 }
 
 /**
@@ -88,44 +120,68 @@ async function updateSessionKey(
  * @throws {Error} If the session key is not found
  */
 async function fetchSessionKeyByConnectionId(
-	connectionId: string,
+    connectionId: string,
 ): Promise<ConnectionRecord> {
-	const record = _sessions.find((session) => {
-		return session.connectionId === connectionId;
-	});
-	if (typeof record === "undefined") {
-		throw Error(`Session key not found for connection ${connectionId}`);
-	}
-	return Promise.resolve(record);
+    const record = _sessions.find((session) => {
+        return session.connectionId === connectionId;
+    });
+    if (typeof record === 'undefined') {
+        throw Error(`Session key not found for connection ${connectionId}`);
+    }
+    return Promise.resolve(record);
+}
+
+/**
+ * Update a user id by connection id
+
+* @throws {Error} If unable to set or update
+ */
+async function updateConnection(
+    connectionId: string,
+    userId: number,
+): Promise<void> {
+    try {
+        _connections.set(connectionId, userId);
+        return Promise.resolve();
+    } catch (error) {
+        throw Error(`Error updating connection: ${String(error)}`);
+    }
+}
+
+async function findUserByConnectionId(
+    connectionId: string,
+): Promise<number | undefined> {
+    return Promise.resolve(_connections.get(connectionId));
 }
 
 let database: Sequelize;
 
-
 export function getDatabase(): Sequelize {
-	if (!database) {
-		const databaseUrl = process.env["DATABASE_URL"];
-		if ( typeof databaseUrl === "undefined" ) {
-			throw new Error("DATABASE_URL is not defined");
-		}
+    if (!database) {
+        const databaseUrl = process.env['DATABASE_URL'];
+        if (typeof databaseUrl === 'undefined') {
+            throw new Error('DATABASE_URL is not defined');
+        }
 
-		database = new Sequelize(databaseUrl, {
-			logging: false,
-		});
-	}
-	return database;
-}
-
-export interface DatabaseManager {
-	updateUser: typeof updateUser;
-	fetchSessionKeyByCustomerId: typeof fetchSessionKeyByCustomerId;
-	updateSessionKey: typeof updateSessionKey;
-	fetchSessionKeyByConnectionId: typeof fetchSessionKeyByConnectionId;
+        database = new Sequelize(databaseUrl, {
+            logging: false,
+        });
+    }
+    return database;
 }
 
 export const databaseManager: DatabaseManager = {
-	updateUser,
-	fetchSessionKeyByCustomerId,
-	updateSessionKey,
-	fetchSessionKeyByConnectionId,
+    updateGameServer,
+    getGameServers,
+    updateUser,
+    getUser,
+    updateConnection,
+    findUserByConnectionId,
+    fetchSessionKeyByCustomerId,
+    updateSessionKey,
+    fetchSessionKeyByConnectionId,
 };
+
+export function getDatabaseManager() {
+    return databaseManager
+}

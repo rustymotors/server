@@ -9,12 +9,12 @@ import {
 	addSession,
 	fetchStateFromDatabase,
 	getEncryption,
+	databaseProvider,
 } from "rusty-motors-shared";
-import { OldServerMessage, getServerLogger } from "rusty-motors-shared";
+import { MessageNode, getServerLogger } from "rusty-motors-shared";
 import { GenericReplyMessage } from "./GenericReplyMessage.js";
 import { TClientConnectMessage } from "./TClientConnectMessage.js";
-import type { MessageHandlerArgs, MessageHandlerResult } from "./handlers.js";
-import { databaseManager } from "rusty-motors-database";
+import type { MessageHandlerArgs, MessageHandlerResult } from "./types.js";
 const defaultLogger = getServerLogger("clientConnect");
 
 /**
@@ -55,7 +55,7 @@ export async function clientConnect({
 
 	log.debug(`Looking up the session key for ${customerId}...`);
 
-	result = await databaseManager.fetchSessionKeyByCustomerId(customerId);
+	result = await databaseProvider.getSessionStore().fetchSessionKeyByCustomerId(customerId);
 
 	if (!result) {
 		log.error(`Session key not found for ${customerId}`);
@@ -97,9 +97,9 @@ export async function clientConnect({
 	pReply.msgNo = 101;
 	pReply.msgReply = newMessage._msgNo;
 
-	const responsePacket = new OldServerMessage();
-	responsePacket.setBuffer(pReply.serialize());
-	responsePacket._header.sequence = packet.sequenceNumber;
+	const responsePacket = new MessageNode();
+	responsePacket.setDataBuffer(pReply.serialize());
+	responsePacket.sequence = packet.sequenceNumber;
 
 	log.debug(`Response: ${responsePacket.serialize().toString("hex")}`);
 

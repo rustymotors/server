@@ -1,4 +1,4 @@
-import { Bytable } from "./Bytable";
+import { Bytable } from "./Bytable.js";
 
 export class BytableHeader extends Bytable {
 	protected messageId_: number = 0;
@@ -8,17 +8,10 @@ export class BytableHeader extends Bytable {
 	protected checksum_: number = 0;
 	protected data_: Buffer = Buffer.alloc(0);
 
-	static override fromBuffer(buffer: Buffer, offset: number) {
-		const header = new this();
-		header.deserialize(buffer.subarray(offset));
-
-		return header;
-	}
-
 	override get json() {
 		return {
 			name: this.name,
-			id: this.messageId,
+			id: this.id,
 			len: this.messageLength,
 			version: this.messageVersion,
 			serializeSize: this.serializeSize,
@@ -26,10 +19,10 @@ export class BytableHeader extends Bytable {
 	}
 
 	override toString(): string {
-		return `Message ID: ${this.messageId}, Message Length: ${this.messageLength}, Message Version: ${this.messageVersion}`;
+		return `Message ID: ${this.id}, Message Length: ${this.messageLength}, Message Version: ${this.messageVersion}`;
 	}
 
-	setMessageId(messageId: number) {
+	setId(messageId: number) {
 		this.messageId_ = messageId;
 	}
 
@@ -49,9 +42,14 @@ export class BytableHeader extends Bytable {
 		this.checksum_ = checksum;
 	}
 
-	get messageId() {
-		return this.messageId_;
-	}
+    get id() {
+        return this.messageId_;
+    }
+
+    /** @deprecated Use `id` instead. */
+    get messageId() {
+        return this.id;
+    }
 
 	get messageLength() {
 		return this.messageLength_;
@@ -75,7 +73,7 @@ export class BytableHeader extends Bytable {
 
 	override serialize() {
 		const buffer = Buffer.alloc(this.serializeSize);
-		buffer.writeUInt16BE(this.messageId, 0);
+		buffer.writeUInt16BE(this.id, 0);
 		buffer.writeUInt16BE(this.messageLength, 2);
 		if (this.messageVersion !== 0) {
 			buffer.writeUInt16BE(257, 4);
@@ -86,20 +84,22 @@ export class BytableHeader extends Bytable {
 	}
 
 	override deserialize(buffer: Buffer) {
-		super.deserialize(buffer);
-		this.setMessageId(this.getUint16(0));
-		this.setMessageLength(this.getUint16(2));
+		if (buffer.byteLength === 0) {
+			throw new Error('Cannot deserialize empty buffer')
+		}
+		this.setId(buffer.readUInt16BE(0));
+		this.setMessageLength(buffer.readUInt16BE(2));
 
 		// If the length is less than 12, there is no room for the message, so we assume version 0
-		if (buffer.byteLength >= 12 && this.getUint16(4) === 257) {
+		if (buffer.byteLength >= 12 && buffer.readUInt16BE(4) === 257) {
 			this.setMessageVersion(1);
 		} else {
 			this.setMessageVersion(0);
 		}
 
 		if (this.messageVersion === 1) {
-			this.setReserved(this.getUint16(6));
-			this.setChecksum(this.getUint32(8));
+			this.setReserved(buffer.readUInt16BE(6));
+			this.setChecksum(buffer.readUInt32BE(8));
 		}
 	}
 }

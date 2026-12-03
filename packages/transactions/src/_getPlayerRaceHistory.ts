@@ -3,9 +3,9 @@ import { GenericRequestMessage } from "./GenericRequestMessage.js";
 import {
 	PlayerRacingHistoryMessage,
 } from "./PlayerRacingHistoryMessage.js";
-import type { MessageHandlerArgs, MessageHandlerResult } from "./handlers.js";
+import type { MessageHandlerArgs, MessageHandlerResult } from "./types.js";
 import { getRacingHistoryRecords } from "./database/racingHistoryRecords.js";
-import { GenericReplyPayload } from "rusty-motors-shared-packets";
+import { GenericReplyPayload } from "rusty-motors-protocol";
 import { getServerLogger } from "rusty-motors-shared";
 
 const defaultLogger = getServerLogger("handlers/_getPlayerRaceHistory");
@@ -23,7 +23,7 @@ export async function _getPlayerRaceHistory({
 
 	log.debug(`Received Message: ${getPlayerRaceHistoryMessage.toString()}`);
 
-	const playerId = getPlayerRaceHistoryMessage.data.readInt32LE(0);
+	const playerId = getPlayerRaceHistoryMessage.data.readUInt32LE(0);
 
 	log.debug(`Player ID: ${playerId}`);
 

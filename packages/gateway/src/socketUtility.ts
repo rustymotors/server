@@ -1,30 +1,41 @@
-import type { Socket } from "net";
+import type { Socket as UdpSocket } from "node:dgram";
+import type { Socket as TcpSocket } from "node:net";
+import type { ServerLogger, TaggedSocket } from "rusty-motors-shared";
 
-export type TaggedSocket = {
-		connectionId: string;
-		rawSocket: Socket;
-		connectedAt: number;
-	};
+
+
+export type ConnectionContext = {
+	connectionId: string;
+	connectedStamp: number;
+	personaId: number;
+	isEncrypted: boolean;
+	logger: ServerLogger;
+};
+
+export function createConnectionContext() {}
+
 
 /**
  * Tags a socket with an ID and a connection timestamp.
  *
- * @param rawSocket - The socket to be tagged.
+ * @param socket - The socket to be tagged.
  * @param connectedAt - The timestamp of the connection.
  * @param connectionId - The unique identifier to tag the socket with.
  * @returns An object containing the id, socket, and connectionStamp.
  */
 
 export function tagSocket(
-	rawSocket: Socket,
+	socket: TcpSocket | UdpSocket,
 	connectedAt: number,
 	connectionId: string,
+	localPort: number
 ): TaggedSocket {
 	return {
 		connectionId,
-		rawSocket,
+		socket,
 		connectedAt,
-	};
+		localPort
+	} as TaggedSocket;
 }
 
 /**
@@ -36,13 +47,19 @@ export function tagSocket(
  * @returns A promise that resolves when the data is successfully written, or rejects with an error if the write fails.
  */
 export async function trySocketWrite(socket: TaggedSocket, data: string): Promise<void> {
-    return new Promise((resolve, reject) => {
-        socket.rawSocket.write(data, (error) => {
-            if (error) {
-                reject(error);
-            } else {
-                resolve();
-            }
-        });
-    });
+	return new Promise((resolve, reject) => {
+		// Ensure the socket has a 'write' method before attempting to write.
+		if (!('write' in socket.socket)) {
+			return reject(new Error('You attempted to call write on a non-TCP socket!'));
+		}
+		(socket.socket as TcpSocket).write(data, (error) => {
+			if (error) {
+				reject(error);
+			} else {
+				resolve();
+			}
+		});
+	});
 }
+
+

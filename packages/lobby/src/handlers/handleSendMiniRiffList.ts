@@ -1,69 +1,74 @@
-import { ServerLogger,  } from "rusty-motors-shared";
-import { GameMessage } from "rusty-motors-shared";
-import { LegacyMessage } from "rusty-motors-shared";
+import { LegacyMessage, type ServerLogger,  } from "rusty-motors-shared";
 import { serializeString } from "rusty-motors-shared";
-import { channelRecordSize, channels } from "./channels.js";
+import { channelRecordSize, channels, chatChannelIds } from "./channels.js";
 import { getServerLogger } from "rusty-motors-shared";
+import { BytableMessage } from "@rustymotors/binary";
 
-const defaultLogger = getServerLogger("Lobby");
-
-// const users = [user1];
-/**
- * @param {object} args
- * @param {string} args.connectionId
- * @param {LegacyMessage} args.message
- * @param {ServerLogger} [args.log=getServerLogger({ name: "Lobby" })]
- */
 export async function handleSendMiniRiffList({
-	connectionId,
-	message,
-	log = defaultLogger,
+    connectionId,
+    message,
+    log = getServerLogger('lobby.handleSendMiniRiffList'),
 }: {
-	connectionId: string;
-	message: LegacyMessage;
-	log?: ServerLogger;
-}) {
-	log.debug("Handling NPS_SEND_MINI_RIFF_LIST");
-	log.debug(`Received command: ${message._doSerialize().toString("hex")}`);
+    connectionId: string;
+    message: BytableMessage;
+    log?: ServerLogger;
+}): Promise<{
+    connectionId: string;
+    messages: BytableMessage[];
+}> {
+    log.debug('[${connectionId}] Handling NPS_SEND_MINI_RIFF_LIST');
+    log.debug(
+        `[${connectionId}] Received command: ${message.header.id}`,
+    );
 
-	const outgoingGameMessage = new GameMessage(1028);
+    const outgoingGameMessage = new LegacyMessage();
+    outgoingGameMessage.setMessageId(1028); // NPS_SEND_MINI_RIFF_LIST
 
-	const resultSize = channelRecordSize * channels.length - 12;
+    // const resultSize = (channelRecordSize * channels.length - 12)
+    const resultSize = channelRecordSize * (channels.length + 20);
 
-	const packetContent = Buffer.alloc(resultSize);
+    const packetContent = Buffer.alloc(resultSize);
 
-	let offset = 0;
-	try {
-		packetContent.writeUInt32BE(channels.length, offset);
-		offset += 4; // offset is 8
+    let offset = 0;
+    try {
+        packetContent.writeUInt32BE(channels.length + 20, offset);
+        offset += 4; // offset is 8
 
-		// loop through the channels
-		for (const channel of channels) {
-			offset = serializeString(channel.name, packetContent, offset);
+        // loop through the channels
+        for (const channel of channels) {
+            offset = serializeString(channel.name, packetContent, offset);
 
-			packetContent.writeUInt32BE(channel.id, offset);
-			offset += 4;
-			packetContent.writeUInt16BE(channel.population, offset);
-			offset += 2;
-		}
+            packetContent.writeUInt32BE(channel.id, offset);
+            offset += 4;
+            packetContent.writeUInt16BE(channel.population, offset);
+            offset += 2;
+        }
 
-		outgoingGameMessage.setRecordData(packetContent);
+        for (const chatId of chatChannelIds) {
+            offset = serializeString(`MCC${chatId}`, packetContent, offset);
 
-		// Build the packet
-		const packetResult = new LegacyMessage();
-		packetResult._doDeserialize(outgoingGameMessage.serialize());
+            packetContent.writeUInt32BE(parseInt(chatId), offset);
+            offset += 4;
+            packetContent.writeUInt16BE(2, offset);
+            offset += 2;
+        }
 
-		log.debug(`Sending response: ${packetResult.serialize().toString("hex")}`);
+        outgoingGameMessage.setBuffer(packetContent);
 
-		return {
-			connectionId,
-			message: packetResult,
-		};
-	} catch (error) {
-		const err = Error(
-			`Error handling NPS_SEND_MINI_RIFF_LIST: ${String(error)}`,
-		);
-		err.cause = error;
-		throw err;
-	}
+        // Build the packet
+        const packetResult = new BytableMessage();
+        packetResult.setSerializeOrder([{ name: 'data', field: 'Buffer' }]);
+        packetResult.deserialize(outgoingGameMessage.serialize());
+
+        return {
+            connectionId,
+            messages: [packetResult],
+        };
+    } catch (error) {
+        const err = Error(
+            `Error handling NPS_SEND_MINI_RIFF_LIST: ${String(error)}`,
+        );
+        err.cause = error;
+        throw err;
+    }
 }

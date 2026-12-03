@@ -1,7 +1,7 @@
 import { MessageHeader } from "./MessageHeader.js";
-import { SerializedBufferOld } from "./SerializedBufferOld.js";
+import { BytableBuffer } from "@rustymotors/binary";
 
-export class MessageBufferOld extends SerializedBufferOld {
+export class MessageBufferOld extends BytableBuffer {
 	_header: MessageHeader;
 	_buffer: Buffer;
 	constructor() {
@@ -30,11 +30,11 @@ export class MessageBufferOld extends SerializedBufferOld {
 		return this._header.messageLength;
 	}
 
-	override get data() {
+	get data() {
 		return this._buffer;
 	}
 
-	override set data(buffer) {
+	set data(buffer) {
 		this.buffer = buffer;
 	}
 
@@ -66,7 +66,7 @@ export class MessageBufferOld extends SerializedBufferOld {
 	}
 
 	/** @param {Buffer} buffer */
-	override setBuffer(buffer: Buffer) {
+	setBuffer(buffer: Buffer) {
 		this.buffer = buffer;
 
 		return this._buffer;
@@ -84,7 +84,7 @@ export class MessageBufferOld extends SerializedBufferOld {
 	 * @param {Buffer} buffer
 	 * @returns {MessageBufferOld}
 	 */
-	override deserialize(buffer: Buffer): MessageBufferOld {
+	override deserialize(buffer: Buffer): this {
 		this._header.deserialize(buffer.subarray(0, 8));
 		if (buffer.length < 4 + this._header.messageLength) {
 			throw Error(`Buffer length ${buffer.length} is too short to deserialize`);

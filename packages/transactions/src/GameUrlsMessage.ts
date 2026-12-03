@@ -14,14 +14,13 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import { SerializedBufferOld } from "rusty-motors-shared";
-import { serializeString } from "rusty-motors-shared";
+import { BytableBuffer } from "@rustymotors/binary";
 
 /**
  * A message listing the lobbies
  * This is the body of a MessageNode
  */
-export class GameUrlsMessage extends SerializedBufferOld {
+export class GameUrlsMessage extends BytableBuffer {
 	_msgNo: number;
 	_urlCount: number;
 	_shouldExpectMoreMessages: boolean;
@@ -35,21 +34,21 @@ export class GameUrlsMessage extends SerializedBufferOld {
 		this._urlList = []; // 563 bytes each
 	}
 
-	override size() {
+	size() {
 		return 5 + this._urlList.length * 563;
 	}
 
 	/**
 	 * Add a lobby to the list
-	 * @param {GameUrl} lobby
+	 * @param {GameUrl} url
 	 */
-	addURL(lobby: GameUrl) {
-		this._urlList.push(lobby);
+	addURL(url: GameUrl) {
+		this._urlList.push(url);
 		this._urlCount++;
 	}
 
 	override serialize() {
-		const neededSize = 4 + this._urlList.length * 563;
+		const neededSize = 4 + this._urlList.length * 516;
 		const buffer = Buffer.alloc(neededSize);
 		let offset = 0; // offset is 0
 		buffer.writeUInt16LE(this._msgNo, offset);
@@ -62,7 +61,7 @@ export class GameUrlsMessage extends SerializedBufferOld {
 			url.serialize().copy(buffer, offset);
 			offset += url.size();
 		}
-		// offset is now 4 + this._lobbyList.length * 563
+		// offset is now 4 + this._lobbyList.length * 516
 		return buffer;
 	}
 
@@ -71,7 +70,7 @@ export class GameUrlsMessage extends SerializedBufferOld {
 	}
 }
 
-export class GameUrl extends SerializedBufferOld {
+export class GameUrl extends BytableBuffer {
 	_urlId: number;
 	urlRef: string;
 	constructor() {
@@ -80,8 +79,8 @@ export class GameUrl extends SerializedBufferOld {
 		this.urlRef = ""; // 4 + this.urlRef.length bytes
 	}
 
-	override size() {
-		return 8 + this.urlRef.length;
+	size() {
+		return 4 + 512;
 	}
 
 	override serialize() {
@@ -89,7 +88,7 @@ export class GameUrl extends SerializedBufferOld {
 		let offset = 0; // offset is 0
 		buffer.writeUInt32LE(this._urlId, offset);
 		offset += 4; // offset is 4
-		serializeString(this.urlRef, buffer, offset);
+		buffer.write(this.urlRef, offset, "utf8");
 
 		return buffer;
 	}

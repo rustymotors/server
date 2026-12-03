@@ -1,10 +1,10 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { getServerConfiguration } from "./Configuration";
-import { getServerLogger } from "../index.js";
+import { getServerConfiguration } from "./Configuration.js";
+import { getServerLogger } from "@rustymotors/logging";
 
-vi.mock("../index.js", () => ({
+vi.mock("@rustymotors/logging", () => ({
 	getServerLogger: vi.fn().mockReturnValue({
-		fatal: vi.fn(),
+		error: vi.fn(),
 	}),
 }));
 
@@ -37,6 +37,10 @@ describe("getServerConfiguration", () => {
 	});
 
 	it("should use default values for optional environment variables", () => {
+		// Explicitly unset optional variables to test defaults
+		delete process.env["EXTERNAL_HOST"];
+		delete process.env["MCO_LOG_LEVEL"];
+		
 		process.env["CERTIFICATE_FILE"] = "/path/to/cert";
 		process.env["PRIVATE_KEY_FILE"] = "/path/to/privateKey";
 		process.env["PUBLIC_KEY_FILE"] = "/path/to/publicKey";
@@ -48,13 +52,18 @@ describe("getServerConfiguration", () => {
 	});
 
 	it("should exit the process if required environment variables are missing", () => {
+		// Explicitly unset required variables to test error handling
+		delete process.env["CERTIFICATE_FILE"];
+		delete process.env["PRIVATE_KEY_FILE"];
+		delete process.env["PUBLIC_KEY_FILE"];
+		
 		const mockExit = vi.spyOn(process, "exit").mockImplementation(() => {
 			throw new Error("process.exit called");
 		});
 		const mockLogger = getServerLogger("core");
 
 		expect(() => getServerConfiguration()).toThrow("process.exit called");
-		expect(mockLogger.fatal).toHaveBeenCalledWith(
+		expect(mockLogger.error).toHaveBeenCalledWith(
 			"Missing required environment variable: CERTIFICATE_FILE",
 		);
 		expect(mockExit).toHaveBeenCalledWith(1);

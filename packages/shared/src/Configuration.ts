@@ -1,5 +1,4 @@
-import type { Logger } from "pino";
-import { getServerLogger } from "../index.js";
+import { type ServerLogger, getServerLogger } from "@rustymotors/logging";
 
 /**
  * @module shared/Configuration
@@ -38,7 +37,7 @@ export class Configuration {
 		privateKeyFile: string;
 		publicKeyFile: string;
 		logLevel: string;
-		logger: Logger;
+		logger: ServerLogger;
 	}) {
 		try {
 			this.certificateFile = certificateFile;
@@ -52,7 +51,7 @@ export class Configuration {
 			this.logLevel = logLevel.toLowerCase();
 			Configuration.instance = this;
 		} catch (error) {
-			logger.fatal(`Error in core server: ${String(error)}`);
+			logger.error("Error in core server", { err: error });
 		}
 	}
 
@@ -80,7 +79,7 @@ export class Configuration {
 		privateKeyFile: string;
 		publicKeyFile: string;
 		logLevel: string;
-		logger: Logger;
+		logger: ServerLogger;
 	}): Configuration {
 		return new Configuration({
 			host,
@@ -117,7 +116,7 @@ function getEnvVariable(
 	const value = process.env[name];
 	if (required && !value) {
 		const coreLogger = getServerLogger("core");
-		coreLogger.fatal(`Missing required environment variable: ${name}`);
+		coreLogger.error(`Missing required environment variable: ${name}`);
 		process.exit(1);
 	}
 	return value || defaultValue || "";

@@ -22,10 +22,12 @@
 		"test": "test"
 	},
 	"devDependencies": {
-		"@vitest/coverage-v8": "3.2.4",
-		"vitest": "^3.2.4"
+		"@vitest/coverage-v8": "^4.1.5",
+		"vitest": "^4.1.5"
 	},
 	"dependencies": {
-		"@sentry/profiling-node": "9.32.0"
+		"@rustymotors/binary": "*",
+		"@vitest/ui": "^4.1.5",
+		"winston-daily-rotate-file": "^5.0.0"
 	}
 }

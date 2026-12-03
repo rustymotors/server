@@ -1,16 +1,12 @@
 import {
-	fetchStateFromDatabase,
-	getEncryption,
-	ServerLogger,
-	updateEncryption,
-} from "rusty-motors-shared";
-import { MessageBufferOld } from "rusty-motors-shared";
-import { SerializedBufferOld } from "rusty-motors-shared";
-import { LegacyMessage } from "rusty-motors-shared";
-import { _setMyUserData } from "./_setMyUserData.js";
-import { handleGetMiniUserList } from "./handleGetMiniUserList.js";
-import { handleSendMiniRiffList } from "./handleSendMiniRiffList.js";
-import { getServerLogger } from "rusty-motors-shared";
+    fetchStateFromDatabase,
+    getEncryption,
+    type ServerLogger,
+    updateEncryption,
+} from 'rusty-motors-shared';
+import { getServerLogger } from 'rusty-motors-shared';
+import { type BytableMessage, BytableBuffer, createRawMessage } from '@rustymotors/binary';
+import { npsCommandHandlers } from './npsCommandHandlers.js';
 
 /**
  * Array of supported command handlers
@@ -20,24 +16,24 @@ import { getServerLogger } from "rusty-motors-shared";
  * name: string,
  * handler: (args: {
  * connectionId: string,
- * message: SerializedBufferOld,
+ * message: BytableMessage,
  * log: ServerLogger,
  * }) => Promise<{
  * connectionId: string,
- * messages: SerializedBufferOld[],
+ * messages: BytableMessage[],
  * }>}[]}
  */
 export const messageHandlers: {
-	opCode: number;
-	name: string;
-	handler: (args: {
-		connectionId: string;
-		message: SerializedBufferOld;
-		log: ServerLogger;
-	}) => Promise<{
-		connectionId: string;
-		messages: SerializedBufferOld[];
-	}>;
+    opCode: number;
+    name: string;
+    handler: (args: {
+        connectionId: string;
+        message: BytableMessage;
+        log: ServerLogger;
+    }) => Promise<{
+        connectionId: string;
+        messages: BytableMessage[];
+    }>;
 }[] = [];
 
 /**
@@ -52,40 +48,45 @@ export const messageHandlers: {
  * message: LegacyMessage | MessageBuffer,
  * }>}
  */
-async function encryptCmd({
-	connectionId,
-	message,
-	log = getServerLogger( "lobby.encryptCmd"),
+export function encryptCmd({
+    connectionId,
+    message,
 }: {
-	connectionId: string;
-	message: LegacyMessage | MessageBufferOld;
-	log?: ServerLogger;
-}): Promise<{
-	connectionId: string;
-	message: LegacyMessage | MessageBufferOld;
-}> {
-	const state = fetchStateFromDatabase();
+    connectionId: string;
+    message: BytableMessage;
+    logger?: ServerLogger;
+}): {
+    connectionId: string;
+    message: BytableMessage;
+} {
+    const state = fetchStateFromDatabase();
 
-	const encryption = getEncryption(state, connectionId);
+    const encryption = getEncryption(state, connectionId);
 
-	if (typeof encryption === "undefined") {
-		throw Error(
-			`Unable to locate encryption session for connection id ${connectionId}`,
-		);
-	}
+    if (typeof encryption === 'undefined') {
+        throw Error(
+            `Unable to locate encryption session for connection id ${connectionId}`,
+        );
+    }
 
-	const result = encryption.commandEncryption.encrypt(message.data);
+    let precriptedMessage = message.serialize();
 
-	updateEncryption(state, encryption).save();
+    if (precriptedMessage.length % 8 !== 0) {
+        const padding = Buffer.alloc(8 - (precriptedMessage.length % 8));
+        precriptedMessage = Buffer.concat([precriptedMessage, padding]);
+    }
 
-	log.debug(`[ciphered Cmd: ${result.toString("hex")}`);
+    const result = encryption.commandEncryption.encrypt(precriptedMessage);
+    updateEncryption(state, encryption).save();
 
-	message.setBuffer(result);
+    const encryptedMessage = createRawMessage();
+    encryptedMessage.header.setId(0x1101);
+    encryptedMessage.setBody(result);
 
-	return {
-		connectionId,
-		message,
-	};
+    return {
+        connectionId,
+        message: encryptedMessage,
+    };
 }
 
 /**
@@ -94,125 +95,98 @@ async function encryptCmd({
  * @param {object} args
  * @param {string} args.connectionId
  * @param {LegacyMessage} args.message
- * @param {ServerLogger} [args.log=getServerLogger({ name: "Lobby" })]
  * @returns {Promise<{
  *  connectionId: string,
  * message: LegacyMessage,
  * }>}
  */
 async function decryptCmd({
-	connectionId,
-	message,
-	log = getServerLogger( "lobby.decryptCmd"),
+    connectionId,
+    message,
 }: {
-	connectionId: string;
-	message: LegacyMessage;
-	log?: ServerLogger;
+    connectionId: string;
+    message: BytableMessage;
 }): Promise<{
-	connectionId: string;
-	message: LegacyMessage;
+    connectionId: string;
+    message: BytableMessage;
 }> {
-	const state = fetchStateFromDatabase();
+    const state = fetchStateFromDatabase();
 
-	const encryption = getEncryption(state, connectionId);
+    const encryption = getEncryption(state, connectionId);
 
-	if (typeof encryption === "undefined") {
-		throw Error(
-			`Unable to locate encryption session for connection id ${connectionId}`,
-		);
-	}
+    if (typeof encryption === 'undefined') {
+        throw Error(
+            `Unable to locate encryption session for connection id ${connectionId}`,
+        );
+    }
 
-	const result = encryption.commandEncryption.decrypt(message.data);
+    const result = encryption.commandEncryption.decrypt(message.getBody());
 
-	updateEncryption(state, encryption).save();
+    updateEncryption(state, encryption).save();
 
-	log.debug(`[Deciphered Cmd: ${result.toString("hex")}`);
+    const decipheredMessage = createRawMessage(result);
 
-	message.setBuffer(result);
-
-	return {
-		connectionId,
-		message,
-	};
+    return {
+        connectionId,
+        message: decipheredMessage,
+    };
 }
 
 export type NpsCommandHandler = {
-	opCode: number;
-	name: string;
-	handler: (args: {
-		connectionId: string;
-		message: LegacyMessage;
-		log: ServerLogger;
-	}) => Promise<{
-		connectionId: string;
-		message: LegacyMessage | null;
-	}>;
+    opCode: number;
+    name: string;
+    handler: (args: {
+        connectionId: string;
+        message: BytableMessage;
+        log?: ServerLogger;
+    }) => Promise<{
+        connectionId: string;
+        messages: BytableMessage[];
+    }>;
 };
 
-const npsCommandHandlers: NpsCommandHandler[] = [
-	{
-		opCode: 0x128,
-		name: "NPS_GET_MINI_USER_LIST",
-		handler: handleGetMiniUserList,
-	},
-	{
-		opCode: 0x30c,
-		name: "NPS_SEND_MINI_RIFF_LIST",
-		handler: handleSendMiniRiffList,
-	},
-	{
-		opCode: 0x103,
-		name: "NPS_SET_MY_USER_DATA",
-		handler: _setMyUserData,
-	},
-];
-
-/**
- *
- *
- * @param {object} args
- * @param {string} args.connectionId
- * @param {LegacyMessage} args.message
- * @param {ServerLogger} [args.log=getServerLogger({ name: "Lobby" })]
- * @return {Promise<{
- * connectionId: string,
- * message: MessageBuffer | LegacyMessage,
- * }>}}
- */
 async function handleCommand({
-	connectionId,
-	message,
-	log = getServerLogger( "lobby.handleCommand"),
+    connectionId,
+    message,
+    log = getServerLogger('lobby.handleCommand'),
 }: {
-	connectionId: string;
-	message: LegacyMessage;
-	log?: ServerLogger;
+    connectionId: string;
+    message: BytableMessage;
+    log?: ServerLogger;
 }): Promise<{
-	connectionId: string;
-	message: MessageBufferOld | LegacyMessage | null;
+    connectionId: string;
+    messages: BytableMessage[];
 }> {
-	const incommingRequest = message;
+    const command = message.header.id;
 
-	log.debug(
-		`[${connectionId}] Received command: ${incommingRequest._doSerialize().toString("hex")}`,
-	);
+    // What is the command?
+    log.debug(`Received Command: ${command.toString(16)}`, {
+        connectionId,
+    });
+    log.debug(
+        `Received Command message: ${message.serialize().toString('hex')}`,
+        { connectionId },
+    );
 
-	// What is the command?
-	const command = incommingRequest.data.readUInt16BE(0);
+    const handler = npsCommandHandlers.find((h) => h.opCode === command);
 
-	log.debug(`Command: ${command}`);
+    if (typeof handler === 'undefined') {
+        log.error(`Unknown command: ${command.toString(16)}`, {
+            data: message.serialize().toString('hex'),
+        });
 
-	const handler = npsCommandHandlers.find((h) => h.opCode === command);
+        throw Error(`Unknown command: ${command.toString(16)}`);
+    }
 
-	if (typeof handler === "undefined") {
-		throw Error(`Unknown command: ${command}`);
-	}
+    const { messages: responses } = await handler.handler({
+        connectionId,
+        message,
+    });
 
-	return handler.handler({
-		connectionId,
-		message,
-		log,
-	});
+    return {
+        connectionId,
+        messages: responses,
+    };
 }
 
 /**
@@ -220,62 +194,95 @@ async function handleCommand({
  *
  * @param {object} args
  * @param {string} args.connectionId
- * @param {SerializedBufferOld} args.message
+ * @param {BytableMessage} args.message
  * @param {ServerLogger} [args.log=getServerLogger({ name: "Lobby" })]
   * @returns {Promise<{
 *  connectionId: string,
-* messages: SerializedBufferOld[],
+* messages: BytableBuffer[],
 * }>}
 
  */
 export async function handleEncryptedNPSCommand({
-	connectionId,
-	message,
-	log = getServerLogger( "lobby.handleEncryptedNPSCommand"),
+    connectionId,
+    message,
+    log = getServerLogger('lobby.handleEncryptedNPSCommand'),
 }: {
-	connectionId: string;
-	message: SerializedBufferOld;
-	log?: ServerLogger;
+    connectionId: string;
+    message: BytableMessage;
+    log?: ServerLogger;
 }): Promise<{
-	connectionId: string;
-	messages: SerializedBufferOld[];
+    connectionId: string;
+    messages: BytableBuffer[];
 }> {
-	const inboundMessage = new LegacyMessage();
-	inboundMessage._doDeserialize(message.data);
+    log.debug(`Received encrypted command: ${message.header.id}`, {
+        connectionId,
+    });
 
-	// Decipher
-	const decipheredMessage = await decryptCmd({
-		connectionId,
-		message: inboundMessage,
-		log,
-	});
+    // Decipher
+    const decipheredMessage = await decryptCmd({
+        connectionId,
+        message,
+    });
 
-	const response = await handleCommand({
-		connectionId,
-		message: decipheredMessage.message,
-		log,
-	});
+    log.debug(
+        `Deciphered command: ${decipheredMessage.message.header.id}`,
+        { connectionId },
+    );
 
-	if (response.message === null) {
-		log.debug(`[${connectionId}] No response to send`);
-		return {
-			connectionId,
-			messages: [],
-		};
-	}
+    const responses = await handleCommand({
+        connectionId,
+        message: decipheredMessage.message,
+    });
 
-	// Encipher
-	const encryptedResponse = encryptCmd({
-		connectionId,
-		message: response.message,
-		log,
-	});
+    if (responses.messages === null) {
+        log.debug(`No response to send`, { connectionId });
+        return {
+            connectionId,
+            messages: [],
+        };
+    }
 
-	const outboundMessage = new SerializedBufferOld();
-	outboundMessage.setBuffer((await encryptedResponse).message.serialize());
+    const encryptedMessages = responses.messages.map((message) => {
+        try {
+            const oldMsgId = message.header.id;
 
-	return {
-		connectionId,
-		messages: [outboundMessage],
-	};
+            log.debug('Message prior to encryption', {
+                connectionId,
+                oldMsgId,
+                data: message.serialize().toString('hex'),
+            });
+
+            // Encipher
+            const result = encryptCmd({
+                connectionId,
+                message,
+            });
+
+            const encryptedResponse = result.message;
+            const newMsgId = encryptedResponse.header.id;
+
+            log.debug('Message encrypted', {
+                oldMsgId,
+                newMsgId,
+                connectionId,
+            });
+
+            const outPacket = new BytableBuffer();
+            outPacket.deserialize(encryptedResponse.serialize());
+            return outPacket;
+        } catch (error) {
+            log.error('Error encrypting response', {
+                connectionId,
+                error: JSON.stringify(error),
+            });
+            const err = new Error(`Error encrypting response`);
+            err.cause = error;
+            throw err;
+        }
+    });
+
+    return {
+        connectionId,
+        messages: encryptedMessages,
+    };
 }

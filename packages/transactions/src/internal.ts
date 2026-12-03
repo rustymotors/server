@@ -14,28 +14,51 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import { getServerLogger, ServerLogger } from "rusty-motors-shared";
+import { getServerLogger, type MessageNode, type ServerLogger } from "rusty-motors-shared";
 
-
-import {
+import type {
 	McosEncryption,
-	SerializedBufferOld,
-	type State,
+	State,
 } from "rusty-motors-shared";
+import { BytableBuffer } from "@rustymotors/binary";
 import {
 	fetchStateFromDatabase,
 	getEncryption,
 	updateEncryption,
 } from "rusty-motors-shared";
-import { OldServerMessage } from "rusty-motors-shared";
-import { messageHandlers, type MessageHandlerResult } from "./handlers.js";
+import { type MessageHandlerResult, _MSG_STRING } from "./handlers.js";
+import { getTransactionsHandlerRegistry } from "./handlers/registry.js";
 import {
 	ServerPacket,
 	type BufferSerializer,
-} from "rusty-motors-shared-packets";
-import { _MSG_STRING } from "./_MSG_STRING.js";
+} from "rusty-motors-protocol";
+import { explode } from "pklib-ts"
 
 
+
+/**
+ * Thrown by {@link processInput} when an MCOTS message passes the header
+ * check and decryption but no handler is registered for its opcode.
+ *
+ * Carries the numeric `messageCode` so upstream catch sites can recognize
+ * the case (e.g. to avoid double-logging — `processInput` already
+ * logs positive codes itself).
+ */
+export class UnsupportedMessageCodeError extends Error {
+	readonly messageCode: number;
+	readonly messageName: string;
+	readonly connectionId: string;
+
+	constructor(connectionId: string, messageCode: number, messageName: string) {
+		super(
+			`[${connectionId}] UNSUPPORTED_MESSAGECODE:: ${messageCode} (${messageName})`,
+		);
+		this.name = "UnsupportedMessageCodeError";
+		this.messageCode = messageCode;
+		this.messageName = messageName;
+		this.connectionId = connectionId;
+	}
+}
 
 /**
  * Route or process MCOTS commands
@@ -45,32 +68,28 @@ import { _MSG_STRING } from "./_MSG_STRING.js";
 async function processInput({
 	connectionId,
 	inboundMessage,
-	log = getServerLogger( "transactionServer.processInput"),
+	log = getServerLogger("transactionServer.processInput"),
 }: {
 	connectionId: string;
-	inboundMessage: ServerPacket;
+	inboundMessage: MessageNode;
 	log?: ServerLogger;
 }): Promise<MessageHandlerResult> {
 	const currentMessageNo = inboundMessage.getMessageId();
-	const currentMessageString = _MSG_STRING(currentMessageNo);
+	const currentMessageString = _MSG_STRING(currentMessageNo); // For logging only
 
 	log.debug(
 		`[${connectionId}] Processing message: ${currentMessageNo} (${currentMessageString}), sequence: ${inboundMessage.getSequence()}`,
 	);
 
-	const result = messageHandlers.find(
-		(msg) => msg.name === currentMessageString,
-	);
+	// Use the handler registry to find the appropriate handler
+	const registry = getTransactionsHandlerRegistry();
+	const handlerEntry = registry.getHandler(currentMessageNo);
 
-	if (typeof result !== "undefined") {
-		// Turn this into an OldServerMessage for compatibility
-		const packet = new OldServerMessage();
-		packet._doDeserialize(inboundMessage.serialize());
-
+	if (handlerEntry) {
 		try {
-			const responsePackets = await result.handler({
+			const responsePackets = await handlerEntry.handler({
 				connectionId,
-				packet,
+				packet: inboundMessage,
 			});
 			return responsePackets;
 		} catch (error) {
@@ -81,48 +100,67 @@ async function processInput({
 		}
 	}
 
-	throw Error(
-		`[${connectionId}] Unable to locate handler for message: ${currentMessageNo} (${currentMessageString})`,
+	const err = new UnsupportedMessageCodeError(
+		connectionId,
+		currentMessageNo,
+		currentMessageString,
 	);
+
+	// Log real-looking unknown opcodes so we can prioritize the
+	// ones clients are actually sending. Filter out non-positive codes — those
+	// almost always come from corrupt/garbage buffer reads (signed int16
+	// returning a negative or zero value), not real protocol traffic.
+	if (currentMessageNo > 0) {
+		log.error(`${err.message}`, {
+			connectionId,
+			messageCode: String(currentMessageNo),
+			messageName: currentMessageString,
+			sequence: inboundMessage.getSequence(),
+		});
+	}
+
+	throw err;
 }
 
 /**
  * @param {object} args
  * @param {string} args.connectionId
- * @param {SerializedBufferOld} args.message
+ * @param {MessageNode} args.message
  * @param {ServerLogger} [args.log=getServerLogger({ name: "transactionServer" })]
  * @returns {Promise<{
  *     connectionId: string,
- *    messages: SerializedBufferOld[]
+ *    messages: BytableBuffer[]
  * }>}
  */
 export async function receiveTransactionsData({
 	connectionId,
 	message,
-	log = getServerLogger( "transactionServer.receiveTransactionsData"),
+	log = getServerLogger("transactionServer.receiveTransactionsData"),
 }: {
 	connectionId: string;
-	message: BufferSerializer;
+	message: MessageNode;
 	log?: ServerLogger;
 }): Promise<{
 	connectionId: string;
-	messages: SerializedBufferOld[];
+	messages: BytableBuffer[];
 }> {
 
 	// Normalize the message
 
-	const inboundMessage = new ServerPacket();
-	inboundMessage.deserialize(message.serialize());
+	const inboundMessage = message;
 
-	log.debug(
-		`[${connectionId}] Received message: ${inboundMessage.toHexString()}`,
+	log.verbose(
+		`Received message`, {
+            namespace: "receiveTransactionsData",
+            connectionId,
+            data: message.serialize().toString("hex")
+        },
 	);
 
-	let decryptedMessage: ServerPacket;
+	let decryptedMessage: MessageNode;
 
 	// Is the message encrypted?
 	if (inboundMessage.isPayloadEncrypted()) {
-		log.debug(`[${connectionId}] Message is encrypted`);
 		// Get the encryyption settings for this connection
 		const state = fetchStateFromDatabase();
 
@@ -134,7 +172,7 @@ export async function receiveTransactionsData({
 
 		// log the old buffer
 		log.debug(
-			`[${connectionId}] Inbound buffer: ${inboundMessage.data.toHexString()}`,
+			`[${connectionId}] Inbound buffer: ${inboundMessage.getBody().toString()}`,
 		);
 
 		decryptedMessage = decryptMessage(
@@ -144,15 +182,27 @@ export async function receiveTransactionsData({
 			connectionId,
 		);
 	} else {
-		log.debug(`[${connectionId}] Message is not encrypted`);
 		decryptedMessage = inboundMessage;
+	}
+
+	let decompressedMessage: MessageNode;
+
+	if (decryptedMessage.isPayloadCompressed()) {
+
+		decompressedMessage = decompressMessage(
+			decryptedMessage,
+			connectionId,
+		);
+	} else {
+		log.debug(`[${connectionId}] Message is not encrypted`);
+		decompressedMessage = decryptedMessage;
 	}
 
 	// Process the message
 
 	const response = await processInput({
 		connectionId,
-		inboundMessage: decryptedMessage,
+		inboundMessage: decompressedMessage,
 		log,
 	});
 
@@ -160,8 +210,6 @@ export async function receiveTransactionsData({
 	const outboundMessages: ServerPacket[] = [];
 
 	response.messages.forEach((message) => {
-		log.debug(`[${connectionId}] Processing outbound message`);
-
 		const outboundMessage = new ServerPacket();
 		outboundMessage.deserialize(message.serialize());
 
@@ -174,11 +222,6 @@ export async function receiveTransactionsData({
 				throw Error(`[${connectionId}] Unable to locate encryption settings`);
 			}
 
-			// log the old buffer
-			log.debug(
-				`[${connectionId}] Outbound buffer: ${outboundMessage.data.toHexString()}`,
-			);
-
 			const encryptedMessage = encryptOutboundMessage(
 				encryptionSettings,
 				outboundMessage,
@@ -188,7 +231,7 @@ export async function receiveTransactionsData({
 			outboundMessages.push(encryptedMessage);
 		} else {
 			log.debug(
-				`[${connectionId}] Outbound message: ${outboundMessage.toHexString()}`,
+				`[${connectionId}] Sending message: ${outboundMessage.getMessageId()}`,
 			);
 			outboundMessages.push(outboundMessage);
 		}
@@ -198,10 +241,10 @@ export async function receiveTransactionsData({
 		`[${connectionId}] Exiting transaction module with ${outboundMessages.length} messages`,
 	);
 
-	// Convert the outbound messages to SerializedBufferOld
+	// Convert the outbound messages to BytableBuffer
 	const outboundMessagesSerialized = outboundMessages.map((message) => {
-		const serialized = new SerializedBufferOld();
-		serialized._doDeserialize(message.serialize());
+		const serialized = new BytableBuffer();
+		serialized.deserialize(message.serialize());
 		return serialized;
 	});
 
@@ -224,34 +267,35 @@ export async function receiveTransactionsData({
  */
 function decryptMessage(
 	encryptionSettings: McosEncryption,
-	inboundMessage: ServerPacket,
+	inboundMessage: MessageNode,
 	state: State,
 	connectionId: string,
 	log: ServerLogger = getServerLogger("transactionServer.decryptMessage"),
-): ServerPacket {
+): MessageNode {
 	try {
 		const decryptedMessage = encryptionSettings.dataEncryption.decrypt(
-			inboundMessage.data.serialize(),
+			inboundMessage.getBody().serialize(),
 		);
 		updateEncryption(state, encryptionSettings).save();
 
 		// Verify the length of the message
-		verifyLength(inboundMessage.data.serialize(), decryptedMessage);
+		verifyLength(inboundMessage.getBody().serialize(), decryptedMessage);
 
 		// Assuming the message was decrypted successfully, update the buffer
 		log.debug(
 			`[${connectionId}] Decrypted buffer: ${decryptedMessage.toString("hex")}`,
 		);
 
-		const outboundMessage = ServerPacket.copy(inboundMessage, decryptedMessage);
+		const outboundMessage = inboundMessage
+        outboundMessage.getBody().deserialize(decryptedMessage);
 		outboundMessage.setPayloadEncryption(false);
-
-		log.debug(
-			`[${connectionId}] Decrypted message: ${inboundMessage.toHexString()}`,
-		);
 
 		return outboundMessage;
 	} catch (error) {
+        log.error(`Unable to decrypt message: ${error}`, {
+            connectionId,
+            error
+        });
 		const err = Error(`[${connectionId}] Unable to decrypt message`, {
 			cause: error,
 		});
@@ -280,10 +324,9 @@ function encryptOutboundMessage(
 			`[${connectionId}] Encrypted buffer: ${encryptedMessage.toString("hex")}`,
 		);
 
-		const outboundMessage = ServerPacket.copy(
-			unencryptedMessage,
-			encryptedMessage,
-		);
+		const outboundMessage =  unencryptedMessage
+		outboundMessage.setDataBuffer(encryptedMessage)
+		outboundMessage.setSignature("TOMC")
 		outboundMessage.setPayloadEncryption(true);
 
 		log.debug(
@@ -297,6 +340,56 @@ function encryptOutboundMessage(
 		});
 		throw err;
 	}
+}
+
+function decompressMessage(
+	compressedMessage: MessageNode,
+	_connectionId: string,
+	log = getServerLogger("transactionServer.decompressInboundMessage"),
+): MessageNode {
+	log.debug(`Decompressing message with initial messageId of ${compressedMessage.getMessageId()}`)
+
+	const outputBuffer = new Uint8Array(64 * 1024); // 64KB buffer
+	let outputPos = 0;
+
+	const compressedPayload = compressedMessage.data.subarray(2)
+
+	const writeCallback = (data: Uint8Array, bytesToWrite: number): number => {
+		if (outputPos + bytesToWrite > outputBuffer.length) {
+			throw new Error('Output buffer overflow');
+		}
+		outputBuffer.set(data.slice(0, bytesToWrite), outputPos);
+		outputPos += bytesToWrite;
+		return bytesToWrite;
+	};
+
+	let inputPos = 0;
+	const readCallback = (buffer: Uint8Array, bytesToRead: number): number => {
+		const available = Math.min(bytesToRead, compressedPayload.length - inputPos);
+		if (available <= 0) return 0;
+
+		buffer.set(compressedPayload.subarray(inputPos, inputPos + available));
+		inputPos += available;
+		return available;
+	};
+
+	const result = explode(readCallback, writeCallback);
+
+	if (result.success) {
+		const outputData = Buffer.from(outputBuffer.slice(0, outputPos));
+
+		log.debug(`DecompressedPayload: ${outputData.toString("hex")}`)
+
+		compressedMessage.setDataBuffer(outputData);
+		compressedMessage.setPayloadCompression(false);
+		return compressedMessage;
+	} else {
+		log.error(`returned data len: ${result.decompressedData?.length}`)
+
+		throw new Error(result.errorCode.valueOf().toString() ?? 'Oh no!')
+	}
+
+
 }
 
 /**

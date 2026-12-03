@@ -1,24 +1,20 @@
-import { SerializedBufferOld, ServerLogger } from "rusty-motors-shared";
-import { getServerLogger } from "rusty-motors-shared";
-
-const defaultLogger = getServerLogger("Lobby");
+import { type BytableMessage, BytableBuffer } from "@rustymotors/binary";
+import { getServerLogger, type ServerLogger } from "rusty-motors-shared";
 
 export async function handleTrackingPing({
 	connectionId,
-	message,
-	log = defaultLogger,
+    log = getServerLogger("handleTrackingPing")
 }: {
 	connectionId: string;
-	message: SerializedBufferOld;
+	message: BytableMessage;
 	log?: ServerLogger;
 }): Promise<{
 	connectionId: string;
-	messages: SerializedBufferOld[];
+	messages: BytableBuffer[];
 }> {
-	log.debug("Handling NPS_TRACKING_PING");
-	log.debug(`Received command: ${message.toString()}`);
-
-	log.debug("Skipping response");
+    log.debug("npsTrackingPing", {
+        connectionId
+    })
 
 	return {
 		connectionId,

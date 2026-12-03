@@ -1,8 +1,8 @@
-import { OldServerMessage } from "rusty-motors-shared";
+import { MessageNode } from "rusty-motors-shared";
 import { GenericRequestMessage } from "./GenericRequestMessage.js";
 import { StockCar } from "./StockCar.js";
 import { StockCarInfoMessage } from "./StockCarInfoMessage.js";
-import type { MessageHandlerArgs, MessageHandlerResult } from "./handlers.js";
+import type { MessageHandlerArgs, MessageHandlerResult } from "./types.js";
 import { getServerLogger } from "rusty-motors-shared";
 
 const defaultLogger = getServerLogger("handlers/_getStockCarInfo");
@@ -26,17 +26,17 @@ export async function _getStockCarInfo({
 	stockCarInfoMessage.dealerId = 8;
 	stockCarInfoMessage.brand = 105;
 
-	stockCarInfoMessage.addStockCar(new StockCar(113, 20, false)); // Bel-air
+	stockCarInfoMessage.addStockCar(new StockCar(113, 7394, false)); // Bel-air
 	stockCarInfoMessage.addStockCar(new StockCar(104, 15, true)); // Fairlane - Deal of the day
 	stockCarInfoMessage.addStockCar(new StockCar(402, 20, false)); // Century
 
 	log.debug(`Sending Message: ${stockCarInfoMessage.toString()}`);
 
-	const responsePacket = new OldServerMessage();
-	responsePacket._header.sequence = packet.sequenceNumber;
-	responsePacket._header.flags = 8;
+	const responsePacket = new MessageNode();
+	responsePacket.sequence = packet.sequenceNumber;
+	responsePacket.setPayloadEncryption(true);
 
-	responsePacket.setBuffer(stockCarInfoMessage.serialize());
+	responsePacket.setDataBuffer(stockCarInfoMessage.serialize());
 
 	return { connectionId, messages: [responsePacket] };
 }

@@ -1,10 +1,10 @@
-import {  OldServerMessage } from "rusty-motors-shared";
-import { EntryFeePurseMessage, PurseEntry } from "./EntryFeePurseMessage.js";
-import { LobbyInfo, LobbyMessage } from "./LobbyMessage.js";
-import type { MessageHandlerArgs, MessageHandlerResult } from "./handlers.js";
-import { getServerLogger } from "rusty-motors-shared";
+import { MessageNode } from 'rusty-motors-shared';
+import { EntryFeePurseMessage, PurseEntry } from './EntryFeePurseMessage.js';
+import { LobbyInfo, LobbyMessage } from './LobbyMessage.js';
+import type { MessageHandlerArgs, MessageHandlerResult } from './types.js';
+import { getServerLogger } from 'rusty-motors-shared';
 
-const defaultLogger = getServerLogger("handlers/getLobbies");
+const RACES_SIM_TIMETRIAL = 19
 
 /**
  * @param {MessageHandlerArgs} args
@@ -12,77 +12,106 @@ const defaultLogger = getServerLogger("handlers/getLobbies");
  */
 
 async function _getLobbies({
-	connectionId,
-	packet,
+    connectionId,
+    packet,
+    log = getServerLogger('handlers/getLobbies'),
 }: MessageHandlerArgs): Promise<MessageHandlerResult> {
-	defaultLogger.debug(`[${connectionId}] Received getLobbies packet ${packet.toString()}`);
+    log.debug(
+        `[${connectionId}] Received getLobbies packet ${packet.toString()}`,
+    );
 
-	defaultLogger.debug(`[${connectionId}] Sending lobbies response...`);
+    log.debug(`[${connectionId}] Sending lobbies response...`);
 
-	// Create new response packet
-	const lobbiesResponsePacket = new OldServerMessage();
-	lobbiesResponsePacket._header.sequence = packet.sequenceNumber;
-	lobbiesResponsePacket._header.flags = 8;
+    // Create new response packet
+    const lobbiesResponsePacket = new MessageNode();
+    lobbiesResponsePacket.sequence = packet.sequenceNumber;
+    lobbiesResponsePacket.setPayloadEncryption(true);
 
-	const lobbyResponse = new LobbyMessage();
-	lobbyResponse._msgNo = 325;
-	lobbyResponse._shouldExpectMoreMessages = false;
+    const lobbyResponse = new LobbyMessage();
+    lobbyResponse._msgNo = 325;
+    lobbyResponse._shouldExpectMoreMessages = false;
 
-	const lobby = new LobbyInfo();
-	lobby._lobbyId = 2;
-	lobby._lobbyName = "LOBBY";
-	lobby._topDog = "Drazi Crendraven";
-	lobby._maxNumberPlayers = 8;
+    const lobby = new LobbyInfo();
+    lobby._lobbyId = 2;
+    lobby._lobbyName = 'MCC10';
+    lobby._raceTypeId = 14; // TESTDRIVE
+    lobby._elementId = 25; // TrackId
+    lobby._turfName = 'Hillvally Punks';
+    lobby._topDog = 'Drazi Crendraven';
+    lobby._maxNumberPlayers = 8;
+    lobby._defaultNight = 1;
 
-	defaultLogger.debug(`[${connectionId}] Sending lobby: ${lobby.toString()}`);
+    log.debug(`[${connectionId}] Sending lobby: ${lobby.toString()}`);
 
-	lobbyResponse.addLobby(lobby);
+    lobbyResponse.addLobby(lobby);
 
-	defaultLogger.debug(`[${connectionId}] Sending lobbyResponse: ${lobbyResponse.toString()}`
-	);
+    const lobby1 = new LobbyInfo();
+    lobby1._lobbyId = 10001;
+    lobby1._lobbyName = 'MC100';
+    lobby1._raceTypeId = RACES_SIM_TIMETRIAL;
+    lobby1._elementId = 25; // TrackId
+    lobby1._turfName = 'Hillvally Zoom';
+    lobby1._topDog = 'Drazi Crendraven';
+    lobby1._maxNumberPlayers = 8;
+    lobby1._defaultNight = 1;
+    lobby1._defaultWeather = 1
+    lobby1._defaultNumberOfLaps = 3
+    lobby1._defaultNumberRounds = 1
+    lobby1._defaultTraffic =true
+    lobby1._defaultDamage = true
 
-	lobbiesResponsePacket.setBuffer(lobbyResponse.serialize());
+    log.debug(`[${connectionId}] Sending lobby: ${lobby1.toString()}`);
 
-	// Handle purse entries
-	const purseEntry = new PurseEntry();
-	purseEntry._entryFee = 100;
-	purseEntry._purse = 1000;
+    lobbyResponse.addLobby(lobby1);
 
-	const perseEntryResponse = new EntryFeePurseMessage();
-	perseEntryResponse._msgNo = 408;
-	perseEntryResponse._shouldExpectMoreMessages = false;
-	perseEntryResponse.addEntry(purseEntry);
+    log.debug(
+        `[${connectionId}] Sending lobbyResponse: ${lobbyResponse.toString()}`,
+    );
 
-	defaultLogger.debug(`[${connectionId}] Sending purseEntryResponse: ${perseEntryResponse.toString()}`);
+    lobbiesResponsePacket.getBody().deserialize(lobbyResponse.serialize());
 
-	const perseEntriesResponsePacket = new OldServerMessage();
-	perseEntriesResponsePacket._header.sequence = packet.sequenceNumber;
-	perseEntriesResponsePacket._header.flags = 8;
+    // Handle purse entries
+    const purseEntry = new PurseEntry();
+    purseEntry._entryFee = 100;
+    purseEntry._purse = 1000;
 
-	perseEntriesResponsePacket.setBuffer(perseEntryResponse.serialize());
+    const purseEntryResponse = new EntryFeePurseMessage();
+    purseEntryResponse._msgNo = 408;
+    purseEntryResponse._shouldExpectMoreMessages = false;
+    purseEntryResponse.addEntry(purseEntry);
 
-	return {
-		connectionId,
-		messages: [lobbiesResponsePacket, perseEntriesResponsePacket],
-	};
+    log.debug(
+        `[${connectionId}] Sending purseEntryResponse: ${purseEntryResponse.toString()}`,
+    );
+
+    const perseEntriesResponsePacket = new MessageNode();
+    perseEntriesResponsePacket.sequence = packet.sequenceNumber;
+    perseEntriesResponsePacket.setPayloadEncryption(true);
+
+    perseEntriesResponsePacket.setDataBuffer(purseEntryResponse.serialize());
+
+    return {
+        connectionId,
+        messages: [lobbiesResponsePacket, perseEntriesResponsePacket],
+    };
 }
 /**
  * @param {MessageHandlerArgs} args
  * @return {Promise<MessageHandlerResult>}
  */
 export async function getLobbies({
-	connectionId,
-	packet,
-	log = defaultLogger,
+    connectionId,
+    packet,
+    log = getServerLogger("handlers/getLobbies"),
 }: MessageHandlerArgs): Promise<MessageHandlerResult> {
-	const result = await _getLobbies({ connectionId, packet, log });
-	log.debug("Dumping Lobbies response packet...");
-	result.messages.forEach((msg) => {
-		log.debug(msg.toString());
-	});
-	log.debug(result.messages.join().toString());
-	return {
-		connectionId,
-		messages: result.messages,
-	};
+    const result = await _getLobbies({ connectionId, packet, log });
+    log.debug('Dumping Lobbies response packet...');
+    result.messages.forEach((msg) => {
+        log.debug(msg.toString());
+    });
+    log.debug(result.messages.join().toString());
+    return {
+        connectionId,
+        messages: result.messages,
+    };
 }

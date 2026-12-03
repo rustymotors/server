@@ -1,0 +1,38 @@
+{
+	"name": "rusty-motors-authentication",
+	"version": "1.0.0-next.0",
+	"exports": {
+		".": {
+			"import": "./index.js",
+			"require": "./index.js"
+		}
+	},
+	"type": "module",
+	"scripts": {
+		"check": "tsc",
+		"lint": "npx @biomejs/biome lint --write .",
+		"format": "npx @biomejs/biome format --write .",
+		"test": "vitest run --coverage"
+	},
+	"keywords": [],
+	"author": "",
+	"license": "AGPL-3.0",
+	"dependencies": {
+		"@rustymotors/binary": "*",
+		"@vitest/ui": "^4.1.5",
+		"rusty-motors-database": "",
+		"rusty-motors-nps": "",
+		"rusty-motors-protocol": "",
+		"rusty-motors-shared": "",
+		"short-unique-id": "^5.3.2",
+		"winston-daily-rotate-file": "^5.0.0"
+	},
+	"directories": {
+		"test": "test"
+	},
+	"description": "",
+	"devDependencies": {
+		"@vitest/coverage-v8": "^4.1.5",
+		"vitest": "^4.1.5"
+	}
+}

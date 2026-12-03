@@ -1,0 +1,35 @@
+{
+	"name": "rusty-motors-protocol",
+	"private": true,
+	"version": "1.0.0-next.0",
+	"type": "module",
+	"exports": {
+		".": {
+			"import": "./index.ts",
+			"require": "./index.ts",
+			"types": "./index.ts"
+		}
+	},
+	"main": "./index.ts",
+	"types": "./index.ts",
+	"scripts": {
+		"check": "tsc",
+		"lint": "npx @biomejs/biome lint --write .",
+		"format": "npx @biomejs/biome format --write .",
+		"test": "vitest run --coverage",
+		"build": "tsc"
+	},
+	"keywords": [],
+	"author": "",
+	"license": "AGPL-3.0",
+	"description": "",
+	"devDependencies": {
+		"@vitest/coverage-v8": "^4.1.5",
+		"vitest": "^4.1.5"
+	},
+	"dependencies": {
+		"@rustymotors/binary": "*",
+		"@vitest/ui": "^4.1.5",
+		"winston-daily-rotate-file": "^5.0.0"
+	}
+}

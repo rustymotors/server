@@ -1,6 +1,6 @@
-import { SerializedBufferOld } from "rusty-motors-shared";
+import { BytableBuffer } from "@rustymotors/binary";
 
-export class PlayerPhysicalMessage extends SerializedBufferOld {
+export class PlayerPhysicalMessage extends BytableBuffer {
 	_msgNo: number; // 2 bytes
 	_playerId: number; // 4 bytes
 	_bodytype: number; // 4 bytes
@@ -20,7 +20,7 @@ export class PlayerPhysicalMessage extends SerializedBufferOld {
 		// total: 26 bytes
 	}
 
-	override size() {
+	size() {
 		return 26;
 	}
 
@@ -31,7 +31,7 @@ export class PlayerPhysicalMessage extends SerializedBufferOld {
 		offset += 2;
 		buffer.writeUInt32LE(this._playerId, offset);
 		offset += 4;
-		buffer.writeUInt32LE(this._bodytype, offset);
+		buffer.writeInt32LE(this._bodytype, offset);
 		offset += 4;
 		buffer.writeInt32LE(this._hairColor, offset);
 		offset += 4;

@@ -17,7 +17,10 @@ export const SQL = {
 
     ) STRICT`,
 	INSERT_USER:
-		"INSERT INTO user (username, password, customerId) VALUES (?, ?, ?)",
+		`insert 
+	into login (login_name, "password", customer_id) 
+	values ($username, $password, $customer_id)
+	on conflict (customer_id) do update set password = $password;`,
 	FIND_USER: "SELECT * FROM user WHERE username = ? AND password = ?",
 	GET_ALL_USERS: "SELECT * FROM user",
 	UPDATE_SESSION:

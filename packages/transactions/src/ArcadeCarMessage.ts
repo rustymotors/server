@@ -14,13 +14,13 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import { SerializedBufferOld } from "rusty-motors-shared";
+import { BytableBuffer } from "@rustymotors/binary";
 
 /**
  * A message listing the lobbies
  * This is the body of a MessageNode
  */
-export class ArcadeCarMessage extends SerializedBufferOld {
+export class ArcadeCarMessage extends BytableBuffer {
 	_msgNo: number;
 	_carCount: number;
 	_shouldExpectMoreMessages: boolean;
@@ -34,7 +34,7 @@ export class ArcadeCarMessage extends SerializedBufferOld {
 		this._carList = []; // 8 bytes each
 	}
 
-	override size() {
+	size() {
 		return 5 + this._carList.length * 8;
 	}
 
@@ -70,7 +70,7 @@ export class ArcadeCarMessage extends SerializedBufferOld {
 	}
 }
 
-export class ArcadeCarInfo extends SerializedBufferOld {
+export class ArcadeCarInfo extends BytableBuffer {
 	_brandedPartId: number;
 	_lobbyId: number;
 	constructor() {
@@ -79,7 +79,7 @@ export class ArcadeCarInfo extends SerializedBufferOld {
 		this._lobbyId = 0; // 4 bytes
 	}
 
-	override size() {
+	size() {
 		return 8;
 	}
 

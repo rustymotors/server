@@ -1,7 +1,7 @@
-import { OldServerMessage } from "rusty-motors-shared";
+import { MessageNode } from "rusty-motors-shared";
 import { GameUrl, GameUrlsMessage } from "./GameUrlsMessage.js";
 import { GenericRequestMessage } from "./GenericRequestMessage.js";
-import type { MessageHandlerArgs, MessageHandlerResult } from "./handlers.js";
+import type { MessageHandlerArgs, MessageHandlerResult } from "./types.js";
 import { getServerLogger } from "rusty-motors-shared";
 
 const defaultLogger = getServerLogger("handlers/_getGameUrls");
@@ -23,16 +23,26 @@ export async function _getGameUrls({
 	const gameUrlsMessage = new GameUrlsMessage();
 	gameUrlsMessage._msgNo = 364;
 
-	const url1 = new GameUrl();
-	url1._urlId = 1;
-	url1.urlRef = "http://localhost:8080";
-	gameUrlsMessage.addURL(url1);
+	
+	for (let i = 0; i < 67; i++) {
+		const url = new GameUrl();
+		url._urlId = i;
+		if (i === 58) {
+			url.urlRef = "http://rusty-motors.com/urls?id=58&apt=%d&bf=%d";
+		} else {
+			url.urlRef = `http://rusty-motors.com/urls?id=${i}`;
+		}
+		gameUrlsMessage.addURL(url);
+	}
 
-	const responsePacket = new OldServerMessage();
-	responsePacket._header.sequence = packet.sequenceNumber;
-	responsePacket._header.flags = 8;
+	log.debug(gameUrlsMessage.toString())
+	
 
-	responsePacket.setBuffer(gameUrlsMessage.serialize());
+	const responsePacket = new MessageNode();
+	responsePacket.sequence = packet.sequenceNumber;
+	responsePacket.setPayloadEncryption(true);
+
+	responsePacket.setDataBuffer(gameUrlsMessage.serialize());
 
 	return { connectionId, messages: [responsePacket] };
 }

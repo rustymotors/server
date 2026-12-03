@@ -1,47 +1,97 @@
-import { LegacyMessage } from "rusty-motors-shared";
-import { UserInfo } from "../UserInfoMessage.js";
-import { databaseManager } from "rusty-motors-database";
-import { ServerLogger, getServerLogger } from "rusty-motors-shared";
-
+import {
+    type ServerLogger,
+    getServerLogger,
+    setConnectionUserId,
+    UserInfoMessage,
+    diffObj,
+    databaseProvider,
+} from 'rusty-motors-shared';
+import type { BytableMessage } from '@rustymotors/binary';
 
 export async function _setMyUserData({
-	connectionId,
-	message,
-	log = getServerLogger("handlers/_setMyUserData"),
+    connectionId,
+    message,
+    log = getServerLogger('lobby._setMyUserData'),
 }: {
-	connectionId: string;
-	message: LegacyMessage;
-	log?: ServerLogger;
-}) {
-	try {
-		log.debug("Handling NPS_SET_MY_USER_DATA");
-		log.debug(`Received command: ${message.serialize().toString("hex")}`);
+    connectionId: string;
+    message: BytableMessage;
+    log?: ServerLogger;
+}): Promise<{ connectionId: string; messages: BytableMessage[] }> {
+    try {
+        log.debug(`Handling NPS_SET_MY_USER_DATA`, {
+            connectionId,
+        });
+        log.debug(`Received command: ${message.header.id}`, {
+            connectionId,
+        });
 
-		const incomingMessage = new UserInfo();
-		incomingMessage.deserialize(message.serialize());
+        const incomingMessage = new UserInfoMessage();
+        incomingMessage.deserialize(message.serialize());
 
-		log.debug(`User ID: ${incomingMessage._userId}`);
+        const userId = incomingMessage.userInfo.userId;
+        setConnectionUserId(connectionId, userId);
 
-		// Update the user's data
-		databaseManager.updateUser({
-			userId: incomingMessage._userId,
-			userData: incomingMessage._userData,
-		});
+        log.debug(`User ID: ${userId}`, {
+            connectionId,
+            userId,
+        });
+        log.debug(
+            `UserData: ${JSON.stringify(incomingMessage.userInfo.userData)}`,
+            {
+                connectionId,
+            },
+        );
 
-		// Build the packet
-		const packetResult = new LegacyMessage();
-		packetResult._header.id = 516;
-		packetResult.deserialize(incomingMessage.serialize());
+        const sessionStore = databaseProvider.getSessionStore();
+        const existingUserInfo = await sessionStore.getUser(userId)
 
-		log.debug(`Sending response: ${packetResult.serialize().toString("hex")}`);
+        const { isDataDiff, diffs } = diffObj(
+            existingUserInfo,
+            incomingMessage.userInfo,
+        );
 
-		return {
-			connectionId,
-			message: null,
-		};
-	} catch (error) {
-		const err = Error(`Error handling NPS_SET_MY_USER_DATA: ${String(error)}`);
-		err.cause = error;
-		throw err;
-	}
+        if (isDataDiff) {
+            log.warn('Changes in UserInfo', {
+                connectionId,
+                userId,
+                diffs,
+            });
+        }
+
+        // Update the user's data
+        await sessionStore.updateUser({
+            userId: incomingMessage.userInfo.userId,
+            userInfo: incomingMessage.userInfo,
+        });
+
+        await sessionStore.updateConnection(connectionId, userId);
+
+        const userInfo = await sessionStore.getUser(userId);
+
+        if (typeof userInfo === 'undefined') {
+            throw new Error(`Unable to locate user info for user ${userId}`);
+        }
+
+        // Build the packet
+        const outboundMessage = new UserInfoMessage();
+        outboundMessage.setUserInfo(userInfo);
+
+        outboundMessage.setOpCode(0x204);
+
+        log.debug('Sending UserInfo', {
+            connectionId,
+            data: message.serialize().toString('hex'),
+        });
+
+        return {
+            connectionId,
+            messages: [outboundMessage as unknown as BytableMessage],
+        };
+    } catch (error) {
+        const err = Error(
+            `[${connectionId}] Error handling NPS_SET_MY_USER_DATA: ${String(error)}`,
+        );
+        err.cause = error;
+        throw err;
+    }
 }
