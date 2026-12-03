@@ -13,10 +13,10 @@ jobs:
 
         strategy:
             matrix:
-                node-version: [24.x,25.x,26.x]
+                node-version: [24.x,25.x,26.x,28.x]
 
         steps:
-            - uses: actions/checkout@692973e3d937129bcbf40652eb9f2f61becf3332
+            - uses: actions/checkout@v2.8.0
               with:
                   fetch-depth: 0
             - name: Use Node.js ${{ matrix.node-version }}
