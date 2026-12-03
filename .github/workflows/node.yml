@@ -13,14 +13,14 @@ jobs:
 
         strategy:
             matrix:
-                node-version: [24.x,25.x]
+                node-version: [24.x,25.x,26.x]
 
         steps:
-            - uses: actions/checkout@692973e3d937129bcbf40652eb9f2f61becf3332
+            - uses: actions/checkout@v2.8.0
               with:
                   fetch-depth: 0
             - name: Use Node.js ${{ matrix.node-version }}
-              uses: actions/setup-node@60edb5dd545a775178f52524783378180af0d1f8
+              uses: actions/setup-node@v7.2.0
               with:
                   node-version: ${{ matrix.node-version }}
             - name: Install and test
@@ -28,6 +28,8 @@ jobs:
                   npm install-ci-test
                   npm run coverage
               env:
+                  PLS_HOST: localhost
+                  PLS_PORT: 7003
                   CODECOV_UPLOAD_BUNDLE_TOKEN: ${{ secrets.CODECOV_UPLOAD_BUNDLE_TOKEN }}
             - name: Codecov install cli
               if: ${{ always() }}
