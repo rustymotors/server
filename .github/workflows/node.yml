@@ -28,6 +28,7 @@ jobs:
                   npm install-ci-test
                   npm run coverage
               env:
+                  PLS_HOST: localhost
                   CODECOV_UPLOAD_BUNDLE_TOKEN: ${{ secrets.CODECOV_UPLOAD_BUNDLE_TOKEN }}
             - name: Codecov install cli
               if: ${{ always() }}
