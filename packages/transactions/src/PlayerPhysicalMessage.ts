@@ -20,7 +20,7 @@ export class PlayerPhysicalMessage extends BytableBuffer {
 		// total: 26 bytes
 	}
 
-	size() {
+	override size() {
 		return 26;
 	}
 

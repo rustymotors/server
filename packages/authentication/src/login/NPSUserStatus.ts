@@ -40,7 +40,7 @@ export class NPSUserStatus extends LegacyMessage {
 	sessionKey: string;
 	opCode: number;
 	contextId: string;
-	packetBuffer: Buffer;
+	buffer: Buffer;
 	/**
 	 *
 	 * @param {Buffer} packet
@@ -62,7 +62,7 @@ export class NPSUserStatus extends LegacyMessage {
 		this.contextId = packet.subarray(14, 48).toString();
 
 		// Save the raw packet
-		this.packetBuffer = packet;
+		this.buffer = packet;
 	}
 
 
@@ -128,7 +128,7 @@ export class NPSUserStatus extends LegacyMessage {
 			content: this.data.toString("hex"),
 			contextId: this.contextId,
 			sessionKey: this.sessionKey,
-			rawBuffer: this.packetBuffer.toString("hex"),
+			rawBuffer: this.buffer.toString("hex"),
 		};
 	}
 

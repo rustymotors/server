@@ -7,8 +7,7 @@ export const loggerMock: ServerLogger = {
 	info: vi.fn(),
 	verbose: vi.fn(),
 	debug: vi.fn(),
-	trace: vi.fn(),
-	child: vi.fn().mockReturnThis(),
+	trace: vi.fn()
 }
 
 export const databaseManagerMock: DatabaseManager = {

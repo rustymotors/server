@@ -4,5 +4,5 @@
 		"incremental": true,
 		"composite": true
 	},
-	"include": ["index.ts", "getServerLogger.ts", "src"]
+	"include": ["index.ts", "src"]
 }

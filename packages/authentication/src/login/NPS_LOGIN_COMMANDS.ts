@@ -1,4 +1,4 @@
-import type { GameMessageOpCode } from "rusty-motors-shared";
+import type { GameMessageOpCode } from "../../interfaces/index.js";
 import { NPS_LOGINCLIENT_COMMANDS } from "./NPS_LOGINCLIENT_COMMANDS.js";
 
 /**

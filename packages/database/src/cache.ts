@@ -1,9 +1,9 @@
 import { getServerLogger, type ServerLogger } from "rusty-motors-shared";
 import type { TBrand } from "./models/Brand.js";
 import { getSlonik, getDatabase } from "./services/database.js";
+import * as Sentry from "@sentry/node";
 import type { TPart } from "./models/Part.js";
 import { getDatabaseManager } from "./DatabaseManager.js";
-import { dbSelectAssembly } from "./dbSelectAssembly.js";
 
 // Lazy initialization - only connect when needed
 let slonik: Awaited<ReturnType<typeof getDatabase>>["slonik"] | null = null;
@@ -56,76 +56,6 @@ export type VehiclePartTreeType = {
         };
     };
 };
-
-export type PartTreeType = {
-    // One of the following two properties is required
-    ownedLotId: number | null;
-    ownerID: number | null;
-    partId: number;
-    parentPartId: null;
-    brandedPartId: number;
-    rootRepairPrice: number;
-    rootJunkPrice: number;
-    rootWear: number;
-    rootAttachmentPoint: number;
-    rootDamage: number;
-    partTree: {
-        level1: {
-            partId: number;
-            parts: TPart[];
-        };
-        level2: {
-            partId: number;
-            parts: TPart[];
-        };
-    };
-};
-
-export function partTreeToJSON(partTree: PartTreeType): string {
-    const level1Parts = partTree.partTree.level1.parts.map((part) => ({
-        partId: part.part_id,
-        parentPartId: part.parent_part_id,
-        brandedPartId: part.branded_part_id,
-        percentDamage: part.percent_damage,
-        itemWear: part.item_wear,
-        attachmentPointId: part.attachment_point_id,
-        ownerId: part.owner_id,
-        partName: part.part_name,
-        repairCost: part.repair_cost,
-        scrapValue: part.scrap_value,
-    }));
-
-    const level2Parts = partTree.partTree.level2.parts.map((part) => ({
-        partId: part.part_id,
-        parentPartId: part.parent_part_id,
-        brandedPartId: part.branded_part_id,
-        percentDamage: part.percent_damage,
-        itemWear: part.item_wear,
-        attachmentPointId: part.attachment_point_id,
-        ownerId: part.owner_id,
-        partName: part.part_name,
-        repairCost: part.repair_cost,
-        scrapValue: part.scrap_value,
-    }));
-
-    return JSON.stringify({
-        ownedLotId: partTree.ownedLotId,
-        ownerID: partTree.ownerID,
-        partId: partTree.partId,
-        parentPartId: partTree.parentPartId,
-        brandedPartId: partTree.brandedPartId,
-        partTree: {
-            level1: {
-                partId: partTree.partTree.level1.partId,
-                parts: level1Parts,
-            },
-            level2: {
-                partId: partTree.partTree.level2.partId,
-                parts: level2Parts,
-            },
-        },
-    });
-}
 
 export function vehiclePartTreeToJSON(
     vehiclePartTree: VehiclePartTreeType,
@@ -259,7 +189,16 @@ export async function saveVehicle(
             vehicleId: vehiclePartTree.vehicleId
         });
 
-        await (async () => {
+        await Sentry.startSpan(
+            {
+                name: 'Save vehicle',
+                op: 'db.query',
+                attributes: {
+                    sql: 'INSERT INTO vehicle (vehicleid, skinid, flags, class, infosetting, damageinfo) VALUES ($1, $2, $3, $4, $5, $6)',
+                    db: 'postgres',
+                },
+            },
+            async () => {
                 const { slonik, sql } = await getSlonik();
                 return slonik.query(sql.typeAlias('vehicle')`
             INSERT INTO vehicle (
@@ -278,7 +217,8 @@ export async function saveVehicle(
                 ${newVehicle.damage_info}
             )
         `);
-            })().catch((error) => {
+            },
+        ).catch((error) => {
             log.error(`Error saving vehicle(db): ${error}`);
             const e = new Error(`Error saving vehicle: ${error}`);
             e.cause = error;
@@ -332,11 +272,23 @@ export async function buildVehiclePartTreeFromDB(
 ): Promise<VehiclePartTreeType> {
     const log = getServerLogger("database/cache");
     const { slonik, sql } = await ensureDatabase();
-    const vehicle = await slonik.one(sql.typeAlias("vehicle")`
+    const vehicle = await Sentry.startSpan(
+        {
+            name: "Get vehicle",
+            op: "db.query",
+            attributes: {
+                sql: "SELECT vehicle_id, skin_id, flags, class, info_setting, damage_info FROM vehicle WHERE vehicle_id = $1",
+                db: "postgres",
+            },
+        },
+        async () => {
+            return slonik.one(sql.typeAlias("vehicle")`
         SELECT vehicle_id, skin_id, flags, class, info_setting, damage_info
         FROM vehicle
         WHERE vehicle_id = ${vehicleId}
-    `) as TVehicle;
+    `);
+        }
+    ) as TVehicle;
 
     if (!vehicle) {
         log.error(`Vehicle with id ${vehicleId} does not exist`);
@@ -383,11 +335,23 @@ export async function buildVehiclePartTreeFromDB(
     vehiclePartTree.brandedPartId = part.branded_part_id;
     vehiclePartTree.ownerID = part.owner_id;
 
-    const level1Parts = await slonik.many(sql.typeAlias("part")`
+    const level1Parts = await Sentry.startSpan(
+        {
+            name: "Get level 1 parts",
+            op: "db.query",
+            attributes: {
+                sql: "SELECT partid, parentpartid, brandedpartid, percentdamage, itemwear, attachmentpointid, ownerid, partname, repaircost, scrapvalue FROM part WHERE parentpartid = $1",
+                db: "postgres",
+            },
+        },
+        async () => {
+            return slonik.many(sql.typeAlias("part")`
         SELECT part_id, parent_part_id, branded_part_id, percent_damage, item_wear, attachment_point_id, owner_id, part_name, repair_cost, scrap_value
         FROM part
         WHERE parent_part_id = ${vehicleId}
-    `) as TPart[];
+    `);
+        },
+    ) as TPart[];
 
     if (level1Parts.length === 0) {
         log.error(`Vehicle with id ${vehicleId} has no parts`);
@@ -472,8 +436,18 @@ export async function buildVehiclePartTreeFromDB(
 }
 
 export async function savePart(part: TPart): Promise<void> {
-    const { slonik, sql } = await getSlonik();
-    await slonik.query(sql.typeAlias('dbPart')`
+    await Sentry.startSpan(
+        {
+            name: 'Save part',
+            op: 'db.query',
+            attributes: {
+                sql: 'INSERT INTO part (partid, parentpartid, brandedpartid, percentdamage, itemwear, attachmentpointid, ownerid, partname, repaircost, scrapvalue) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)',
+                db: 'postgres',
+            },
+        },
+        async () => {
+            const { slonik, sql } = await getSlonik();
+            return slonik.query(sql.typeAlias('dbPart')`
         INSERT INTO part (
             part_id,
             parent_part_id,
@@ -498,14 +472,29 @@ export async function savePart(part: TPart): Promise<void> {
             ${part.scrap_value}
         )
     `);
+        },
+    );
 }
 
 async function getNextPartId(): Promise<number> {
-    const { slonik, sql } = await getSlonik();
-    const { nextval } = await slonik.one(sql.typeAlias('nextPartId')`
-        SELECT nextval('part_partid_seq')
-    `) as { nextval: number };
-    return Number(nextval);
+    const result = await Sentry.startSpan(
+        {
+            name: 'Get next part id',
+            op: 'db.query',
+            attributes: {
+                sql: "SELECT nextval('part_partid_seq')",
+                db: 'postgres',
+            },
+        },
+        async () => {
+            const { slonik, sql } = await getSlonik();
+            const { nextval } = await slonik.one(sql.typeAlias('nextPartId')`
+            SELECT nextval('part_partid_seq')
+        `) as { nextval: number };
+            return Number(nextval);
+        },
+    );
+    return result;
 }
 
 export async function buildVehiclePartTree({
@@ -528,14 +517,24 @@ export async function buildVehiclePartTree({
         throw new Error('ownedLotId or ownerID is required');
     }
 
-    const skinFlags = await (async () => {
-        const { slonik, sql } = await getSlonik();
-        return slonik.one(sql.typeAlias('ptSkin')`
+    const skinFlags = await Sentry.startSpan(
+        {
+            name: 'Get skin flags',
+            op: 'db.query',
+            attributes: {
+                sql: 'SELECT default_flag FROM pt_skin WHERE skin_id = $1',
+                db: 'postgres',
+            },
+        },
+        async () => {
+            const { slonik, sql } = await getSlonik();
+            return slonik.one(sql.typeAlias('ptSkin')`
         SELECT default_flag
         FROM pt_skin
         WHERE skin_id = ${skinId}
     `);
-    })() as { default_flag: number };
+        },
+    ) as { default_flag: number };
 
     if (!skinFlags) {
         log.error(`Skin with id ${skinId} does not exist`);
@@ -683,189 +682,4 @@ export async function dbBuyNewPart(personiaId: number, brandedPartId: number, _d
 
 
     return savePart(newPart).then(() => newPartId)
-}
-
-export async function buildAssemblyPartTreeFromDB(
-    partId: number,
-): Promise<PartTreeType> {
-    const log = getServerLogger("database/cache");
-
-    const allParts = await dbSelectAssembly(partId);
-
-    if (allParts.length === 0) {
-        log.error(`Part with id ${partId} does not exist or is not a root part`);
-        throw new Error(`Part with id ${partId} does not exist or is not a root part`);
-    }
-
-    const rootPart = allParts.find((p) => p.part_id === partId);
-    if (!rootPart) {
-        throw new Error(`Root part ${partId} missing from assembly result`);
-    }
-
-    const partTree: PartTreeType = {
-        ownedLotId: null,
-        ownerID: rootPart.owner_id,
-        partId: rootPart.part_id,
-        parentPartId: null,
-        brandedPartId: rootPart.branded_part_id,
-        rootRepairPrice: rootPart.repair_cost,
-        rootJunkPrice: rootPart.scrap_value,
-        rootWear: rootPart.item_wear,
-        rootAttachmentPoint: rootPart.attachment_point_id ?? 0,
-        rootDamage: rootPart.percent_damage,
-        partTree: {
-            level1: {
-                partId: 0,
-                parts: [],
-            },
-            level2: {
-                partId: 0,
-                parts: [],
-            },
-        },
-    };
-
-    const level1Parts = allParts.filter((p: TPart) => p.parent_part_id === partId);
-    const level1Ids = new Set(level1Parts.map((p: TPart) => p.part_id));
-    const level2Parts = allParts.filter(
-        (p: TPart) => p.parent_part_id !== null && level1Ids.has(p.parent_part_id),
-    );
-
-    if (level1Parts.length === 0) {
-        log.error(`Part with id ${partId} has no parts`);
-        throw new Error(`Part with id ${partId} has no parts`);
-    }
-
-    if (level2Parts.length === 0) {
-        log.error(`Part with id ${partId} has no level 2 parts`);
-        throw new Error(`Part with id ${partId} has no level 2 parts`);
-    }
-
-    partTree.partTree.level1.parts = level1Parts;
-    partTree.partTree.level2.parts = level2Parts;
-
-    log.debug(
-        `There are ${level1Parts.length} level 1 parts in the part assembly`,
-        { BrandedPart: partTree.brandedPartId },
-    );
-    log.debug(
-        `There are ${level2Parts.length} level 2 parts in the part assembly`,
-        { BrandedPart: partTree.brandedPartId },
-    );
-    log.debug(`Part tree: ${partTreeToJSON(partTree)}`, {
-        BrandedPart: partTree.brandedPartId,
-    });
-
-    return partTree;
-}
-
-export function invalidateVehiclePartTree(vehicleId: number): void {
-    vehiclePartTreeCache.delete(vehicleId);
-}
-
-export async function getVehicleRootId(partId: number): Promise<number | null> {
-    const { slonik, sql } = await getSlonik();
-    const part = (await slonik.maybeOne(sql.typeAlias("part")`
-        SELECT part_id, parent_part_id FROM part WHERE part_id = ${partId}
-    `)) as TPart | null;
-    if (!part) return null;
-    if (!part.parent_part_id) return part.part_id;
-    const parent = (await slonik.maybeOne(sql.typeAlias("part")`
-        SELECT part_id, parent_part_id FROM part WHERE part_id = ${part.parent_part_id}
-    `)) as TPart | null;
-    if (!parent) return null;
-    return parent.parent_part_id ?? parent.part_id;
-}
-
-export async function dbInstallPart(
-    partId: number,
-    parentPartId: number,
-    attachmentPointId: number,
-    ownerId: number,
-): Promise<void> {
-    const { slonik, sql } = await getSlonik();
-    await slonik.query(sql.typeAlias("dbPart")`
-        UPDATE part
-        SET parent_part_id = ${parentPartId},
-            attachment_point_id = ${attachmentPointId}
-        WHERE part_id = ${partId}
-        AND owner_id = ${ownerId}
-    `);
-    const vehicleId = await getVehicleRootId(parentPartId);
-    if (vehicleId !== null) {
-        vehiclePartTreeCache.delete(vehicleId);
-    }
-}
-
-export async function dbRepairPart(
-    partId: number,
-    ownerId: number,
-): Promise<void> {
-    // TODO (bank pass): price = RetailPrice if PercentDamage >= 70, else (PercentDamage/100)*RetailPrice
-    const vehicleId = await getVehicleRootId(partId);
-    const { slonik, sql } = await getSlonik();
-    await slonik.query(sql.typeAlias("dbPart")`
-        UPDATE part
-        SET percent_damage = 0
-        WHERE part_id = ${partId}
-        AND owner_id = ${ownerId}
-    `);
-    if (vehicleId !== null) {
-        vehiclePartTreeCache.delete(vehicleId);
-    }
-}
-
-export async function dbRepairVehicleParts(
-    vehicleId: number,
-    ownerId: number,
-): Promise<void> {
-    // TODO (bank pass): sum repair prices across all parts (same per-part formula as dbRepairPart)
-    const { slonik, sql } = await getSlonik();
-    await slonik.query(sql.typeAlias("dbPart")`
-        UPDATE part
-        SET percent_damage = 0
-        WHERE owner_id = ${ownerId}
-        AND (
-            part_id = ${vehicleId}
-            OR parent_part_id = ${vehicleId}
-            OR parent_part_id IN (
-                SELECT part_id FROM part WHERE parent_part_id = ${vehicleId}
-            )
-        )
-    `);
-    vehiclePartTreeCache.delete(vehicleId);
-}
-
-export async function dbRemovePart(
-    partId: number,
-    ownerId: number,
-): Promise<void> {
-    const vehicleId = await getVehicleRootId(partId);
-    const { slonik, sql } = await getSlonik();
-    await slonik.query(sql.typeAlias("dbPart")`
-        UPDATE part
-        SET parent_part_id = NULL,
-            attachment_point_id = NULL
-        WHERE part_id = ${partId}
-        AND owner_id = ${ownerId}
-    `);
-    if (vehicleId !== null) {
-        vehiclePartTreeCache.delete(vehicleId);
-    }
-}
-
-export async function dbDestroyPart(
-    partId: number,
-    ownerId: number,
-): Promise<void> {
-    const vehicleId = await getVehicleRootId(partId);
-    const { slonik, sql } = await getSlonik();
-    await slonik.query(sql.typeAlias("dbPart")`
-        DELETE FROM part
-        WHERE part_id = ${partId}
-        AND owner_id = ${ownerId}
-    `);
-    if (vehicleId !== null) {
-        vehiclePartTreeCache.delete(vehicleId);
-    }
 }

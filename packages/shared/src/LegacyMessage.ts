@@ -65,14 +65,14 @@ export class LegacyMessage extends BytableMessage {
 	/**
 	 * @deprecated Use deserialize() instead
 	 */
-	override _doDeserialize(buffer: Buffer): this {
+	_doDeserialize(buffer: Buffer): this {
 		return this.deserialize(buffer);
 	}
 
 	/**
 	 * @deprecated Use serialize() instead
 	 */
-	override _doSerialize(): Buffer {
+	_doSerialize(): Buffer {
 		return this.serialize();
 	}
 
@@ -124,7 +124,7 @@ export class LegacyMessage extends BytableMessage {
 		})}`;
 	}
 
-	override toHexString(): string {
+	toHexString(): string {
 		return this.serialize().toString("hex");
 	}
 }

@@ -15,6 +15,7 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import { getServerLogger, type MessageNode, type ServerLogger } from "rusty-motors-shared";
+import * as Sentry from "@sentry/node"
 
 import type {
 	McosEncryption,
@@ -26,6 +27,7 @@ import {
 	getEncryption,
 	updateEncryption,
 } from "rusty-motors-shared";
+import { OldServerMessage } from "rusty-motors-shared";
 import { type MessageHandlerResult, _MSG_STRING } from "./handlers.js";
 import { getTransactionsHandlerRegistry } from "./handlers/registry.js";
 import {
@@ -41,8 +43,8 @@ import { explode } from "pklib-ts"
  * check and decryption but no handler is registered for its opcode.
  *
  * Carries the numeric `messageCode` so upstream catch sites can recognize
- * the case (e.g. to avoid double-logging — `processInput` already
- * logs positive codes itself).
+ * the case (e.g. to avoid double-reporting to Sentry — `processInput` already
+ * captures positive codes itself).
  */
 export class UnsupportedMessageCodeError extends Error {
 	readonly messageCode: number;
@@ -86,10 +88,14 @@ async function processInput({
 	const handlerEntry = registry.getHandler(currentMessageNo);
 
 	if (handlerEntry) {
+		// Turn this into an OldServerMessage for compatibility
+		const packet = new OldServerMessage();
+		packet._doDeserialize(inboundMessage.serialize());
+
 		try {
 			const responsePackets = await handlerEntry.handler({
 				connectionId,
-				packet: inboundMessage,
+				packet,
 			});
 			return responsePackets;
 		} catch (error) {
@@ -106,16 +112,25 @@ async function processInput({
 		currentMessageString,
 	);
 
-	// Log real-looking unknown opcodes so we can prioritize the
+	// Surface real-looking unknown opcodes to Sentry so we can prioritize the
 	// ones clients are actually sending. Filter out non-positive codes — those
 	// almost always come from corrupt/garbage buffer reads (signed int16
 	// returning a negative or zero value), not real protocol traffic.
 	if (currentMessageNo > 0) {
-		log.error(`${err.message}`, {
-			connectionId,
-			messageCode: String(currentMessageNo),
-			messageName: currentMessageString,
-			sequence: inboundMessage.getSequence(),
+		const body = inboundMessage.getBody().serialize();
+		const decryptedHex = body.toString("hex");
+		Sentry.captureException(err, {
+			tags: {
+				messageCode: String(currentMessageNo),
+				messageName: currentMessageString,
+				errorType: "UnsupportedMessageCode",
+			},
+			extra: {
+				connectionId,
+				sequence: inboundMessage.getSequence(),
+				bodyByteLength: body.byteLength,
+				decryptedHex,
+			},
 		});
 	}
 
@@ -296,6 +311,7 @@ function decryptMessage(
             connectionId,
             error
         });
+        Sentry.captureException(error)
 		const err = Error(`[${connectionId}] Unable to decrypt message`, {
 			cause: error,
 		});

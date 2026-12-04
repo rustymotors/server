@@ -10,7 +10,7 @@ import {
 	areBothUndefined,
 	areBothSet,
 	isOnlyOneSet,
-} from "../src/utils/pureCompare.js";
+} from "../src/utils/pureCompare";
 
 describe("isZero", () => {
 	it("returns true if the number is zero", () => {

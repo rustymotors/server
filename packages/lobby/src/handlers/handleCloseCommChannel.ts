@@ -1,7 +1,6 @@
 import { BytableMessage } from "@rustymotors/binary";
 import {
     getServerLogger,
-    leaveChannel,
     type ServerLogger,
 } from "rusty-motors-shared";
 
@@ -31,9 +30,9 @@ export async function handleCloseCommChannel({
         const requestedCommId =
             incomingRequest.getFieldValueByName('commId') ?? -1;
 
-        const commId = (requestedCommId as Buffer).readInt32BE();
-        log.debug(`[${connectionId}] Requested we close channel ${commId}`);
-        leaveChannel(connectionId, commId);
+        log.debug(
+            `[${connectionId}] Requested we close channel ${(requestedCommId as Buffer).readInt32BE()}`,
+        );
 
         // TODO: Actually have servers
 

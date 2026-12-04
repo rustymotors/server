@@ -127,30 +127,28 @@ export function createTestContext(
     const mockSessionStore: ISessionStore = {
         findUserByConnectionId: async () => undefined,
         getUser: async () => undefined,
+        addUser: async () => {},
         updateUser: async () => {},
-        updateSessionKey: async () => {},
-        fetchSessionKeyByCustomerId: async () => { throw new Error('not implemented in test'); },
-        fetchSessionKeyByConnectionId: async () => { throw new Error('not implemented in test'); },
-        updateConnection: async () => {},
-        updateGameServer: async () => {},
-        getGameServers: async () => [],
+        deleteUser: async () => {},
+        findUserByUsername: async () => undefined,
     };
 
     const mockGameDataStore: IGameDataStore = {
-        getPlayer: async () => { throw new Error('not implemented in test'); },
+        getPlayer: async () => undefined,
+        updatePlayer: async () => {},
         getOwnedVehiclesForPerson: async () => [],
-        getVehicleAndParts: async () => null,
-        createNewCar: async () => 0,
-        purchaseCar: async () => 0,
-        getPartCatalog: async () => [],
+        getParts: async () => [],
+        getBrands: async () => [],
     };
 
     const mockAuthStore: IAuthStore = {
         isDatabaseConnected: true,
-        findUser: async () => { throw new Error('not implemented in test'); },
-        findCustomerByContext: () => undefined,
-        updateSession: () => {},
-        registerNewUser: () => {},
+        verifyCredentials: async () => undefined,
+        updateSessionKey: async () => {},
+        fetchSessionKeyByCustomerId: async () => undefined,
+        fetchSessionKeyByConnectionId: async () => undefined,
+        getCustomerIdFromConnectionId: async () => undefined,
+        updateConnection: async () => {},
     };
 
     const mockState = {

@@ -1,6 +1,7 @@
 import type { ServerLogger, LegacyMessage } from "rusty-motors-shared";
+import { RawMessage } from "rusty-motors-shared";
 import { getServerLogger } from "rusty-motors-shared";
-import { BytableBuffer, BytableMessage } from "@rustymotors/binary";
+import { BytableBuffer } from "@rustymotors/binary";
 
 const defaultLogger = getServerLogger("PersonaServer");
 
@@ -31,15 +32,13 @@ export async function validatePersonaName({
 		NPS_USER_VALID = 0x601,
 	}
 
-	const responsePacket = new BytableMessage();
-	responsePacket.setSerializeOrder([{ name: 'data', field: 'Buffer' }]);
-	responsePacket.setVersion(0);
-	responsePacket.header.setId(responseCodes.NPS_DUP_USER);
-
+	// Build the packet
+	const responsePacket = new RawMessage();
+	responsePacket.id = responseCodes.NPS_DUP_USER
 	log.debug(
 		`NPSMsg response object from validatePersonaName
       ${JSON.stringify({
-				NPSMsg: responsePacket.serialize().toString('hex'),
+				NPSMsg: responsePacket.toString(),
 			})}`,
 	);
 

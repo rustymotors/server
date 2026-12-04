@@ -209,9 +209,9 @@ async function getPersonaMaps({
             );
         });
 
-        personaMapsMessage.header.setId(0x607);
+        personaMapsMessage._header.id = 0x607;
         personaMapsMessage._personaRecords = personaList;
-        personaMapsMessage.data = personaList.serialize();
+        personaMapsMessage.setBuffer(personaList.serialize());
         log.debug(
             `PersonaMapsMessage object from _npsGetPersonaMaps',
             ${JSON.stringify({

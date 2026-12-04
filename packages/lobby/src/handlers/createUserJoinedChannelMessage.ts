@@ -1,6 +1,7 @@
+import { BytableMessage } from '@rustymotors/binary';
 import { type ServerLogger, databaseProvider, UserJoinedChannelMessage, NPS_MESSAGE_IDS } from 'rusty-motors-shared';
 import { UserStatusManager } from 'rusty-motors-nps';
-import { createBytableMessage } from './handleOpenCommChannel.js';
+import { createRawMessage } from './handleOpenCommChannel.js';
 
 export async function createUserJoinedChannelMessage(userId: number, commId: number, log: ServerLogger, connectionId: string) {
     const sessionStore = databaseProvider.getSessionStore();
@@ -21,7 +22,9 @@ export async function createUserJoinedChannelMessage(userId: number, commId: num
         personaId
     );
 
-    const userJoinedMessage = createBytableMessage(NPS_MESSAGE_IDS.USER_JOINED_CHANNEL, userJoined);
+    const userJoinedMessage = BytableMessage.FromRawMessage(
+        createRawMessage(NPS_MESSAGE_IDS.USER_JOINED_CHANNEL, userJoined)
+    );
 
     log.debug('Outbound user join message', {
         connectionId,

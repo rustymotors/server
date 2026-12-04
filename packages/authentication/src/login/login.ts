@@ -1,7 +1,8 @@
 import { NetworkMessage, configurationProvider, databaseProvider } from "rusty-motors-shared";
 import { NPSUserStatus } from "./NPSUserStatus.js";
 import { type ServerLogger, getServerLogger } from "rusty-motors-shared";
-import { BytableMessage } from "@rustymotors/binary";
+import { GamePacket } from "rusty-motors-protocol";
+import type { BytableMessage } from "@rustymotors/binary";
 
 
 /**
@@ -26,7 +27,7 @@ export async function login({
 	log?: ServerLogger;
 }): Promise<{
 	connectionId: string;
-	messages: BytableMessage[];
+	messages: GamePacket[];
 }> {
 	const data = message.serialize();
 
@@ -88,7 +89,7 @@ export async function login({
 	// Set the packet content in the outbound message
 	outboundMessage.data = packetContent;
 
-	const outboundMessage2 = new BytableMessage(1);
+	const outboundMessage2 = new GamePacket();
 	outboundMessage2.deserialize(outboundMessage.serialize());
 
 

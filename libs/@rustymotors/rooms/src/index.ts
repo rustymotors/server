@@ -1,7 +1,6 @@
 import { BytableChannelData } from "@rustymotors/binary";
 import { PrimaryRoomServer } from "./lib/PrimaryRoomServer.js";
 export * from "./types.js";
-export { receiveRoomData } from "./receiveRoomData.js";
 
 let _instance: PrimaryRoomServer | undefined;
 

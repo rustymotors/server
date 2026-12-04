@@ -21,8 +21,9 @@
  * Includes both login handlers (port 8226) and persona handlers (port 8228).
  */
 
-import { AUTH_MESSAGE_IDS } from 'rusty-motors-shared';
+import { MessageHandlerRegistry, AUTH_MESSAGE_IDS } from 'rusty-motors-shared';
 import type { ServerLogger, LegacyMessage } from 'rusty-motors-shared';
+import type { GamePacket } from 'rusty-motors-protocol';
 import type { BytableMessage, BytableBuffer } from '@rustymotors/binary';
 
 // Login handlers
@@ -41,7 +42,7 @@ import { getPersonaMaps } from '../persona/getPersonaMaps.js';
  */
 export interface AuthHandlerArgs {
     connectionId: string;
-    message: BytableMessage | LegacyMessage;
+    message: BytableMessage | LegacyMessage | GamePacket;
     log?: ServerLogger;
 }
 
@@ -50,37 +51,19 @@ export interface AuthHandlerArgs {
  */
 export interface AuthHandlerResult {
     connectionId: string;
-    messages: BytableMessage[] | BytableBuffer[];
-}
-
-// Handlers have varied message parameter subtypes that can't be unified statically.
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-type AuthHandlerFn = (args: any) => Promise<AuthHandlerResult>;
-
-interface AuthHandlerEntry {
-    opCode: number;
-    name: string;
-    handler: AuthHandlerFn;
-}
-
-class AuthRegistry {
-    private readonly handlers = new Map<number, AuthHandlerEntry>();
-
-    register(entry: AuthHandlerEntry): this {
-        this.handlers.set(entry.opCode, entry);
-        return this;
-    }
-
-    getHandler(opCode: number): AuthHandlerEntry | undefined {
-        return this.handlers.get(opCode);
-    }
+    messages: GamePacket[] | BytableBuffer[];
 }
 
 /**
  * Creates and returns a configured authentication handler registry.
+ *
+ * @returns A MessageHandlerRegistry configured with all authentication handlers
  */
-export function createAuthHandlerRegistry(): AuthRegistry {
-    const registry = new AuthRegistry();
+export function createAuthHandlerRegistry(): MessageHandlerRegistry<
+    AuthHandlerArgs,
+    AuthHandlerResult
+> {
+    const registry = new MessageHandlerRegistry<AuthHandlerArgs, AuthHandlerResult>('authentication');
 
     // Login handlers (port 8226)
     registry.register({
@@ -132,12 +115,15 @@ export function createAuthHandlerRegistry(): AuthRegistry {
 /**
  * Singleton instance of the authentication handler registry.
  */
-let authRegistryInstance: AuthRegistry | null = null;
+let authRegistryInstance: MessageHandlerRegistry<AuthHandlerArgs, AuthHandlerResult> | null = null;
 
 /**
  * Gets the singleton authentication handler registry instance.
  */
-export function getAuthHandlerRegistry(): AuthRegistry {
+export function getAuthHandlerRegistry(): MessageHandlerRegistry<
+    AuthHandlerArgs,
+    AuthHandlerResult
+> {
     if (!authRegistryInstance) {
         authRegistryInstance = createAuthHandlerRegistry();
     }

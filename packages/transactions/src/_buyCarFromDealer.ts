@@ -1,5 +1,5 @@
-import { fetchStateFromDatabase, findSessionByConnectionId, ServerMessage, databaseProvider } from "rusty-motors-shared";
-import type { MessageHandlerArgs, MessageHandlerResult } from './types.js';
+import { fetchStateFromDatabase, findSessionByConnectionId, OldServerMessage, databaseProvider } from "rusty-motors-shared";
+import type { MessageHandlerArgs, MessageHandlerResult } from './handlers.js';
 import { GenericReplyMessage } from "./GenericReplyMessage.js";
 import { addVehicle } from "./_getOwnedVehicles.js";
 
@@ -71,15 +71,13 @@ export async function _buyCarFromDealer({
     replyPacket.msgNo = 103; // GenericReplyMessage
     replyPacket.msgReply = 142; // PurchaseStockCarMessage
     replyPacket.result.writeUInt32LE(101, 0); // MC_SUCCESS
-    const dataBuffer = Buffer.alloc(4);
-    dataBuffer.writeUInt32LE(newCarId, 0);
-    replyPacket.setData(dataBuffer);
+    replyPacket.data.writeUInt32LE(newCarId, 0);
 
     log.debug(
         `[${connectionId}] Sending GenericReplyMessage: ${replyPacket.toString()}`,
     );
 
-    const responsePacket = new ServerMessage();
+    const responsePacket = new OldServerMessage();
     responsePacket._header.sequence = packet.sequenceNumber;
     responsePacket._header.flags = 8;
 

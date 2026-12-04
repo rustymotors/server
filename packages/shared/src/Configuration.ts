@@ -1,4 +1,5 @@
-import { type ServerLogger, getServerLogger } from "@rustymotors/logging";
+import type { ServerLogger } from "@rustymotors/logging";
+import { getServerLogger } from "../getServerLogger.js";
 
 /**
  * @module shared/Configuration

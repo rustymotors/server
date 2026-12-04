@@ -15,19 +15,13 @@ import {
     addEncryption,
     fetchStateFromDatabase,
     getEncryption,
-    setConnectionUserId,
     databaseProvider,
     type ISessionStore,
-    NoResultsError,
 } from "rusty-motors-shared";
 import { getServerLogger } from "rusty-motors-shared";
 import { BytableMessage, BytableBuffer } from "@rustymotors/binary";
 
-// Error replies the client's NPSConnectToServer recognizes for a failed
-// lobby login. It has no code for an unknown persona; NPS_REFUSED is its
-// generic "server won't let us in".
 const NPS_INVALID_KEY = 0x22a;
-const NPS_REFUSED = 0x213;
 
 /**
  * Convert to zero padded hex
@@ -83,17 +77,8 @@ class PacketProcessor {
                 personaId: inboundMessage._userId,
             });
         } catch (error) {
-            this.log.warn(
-                error instanceof NoResultsError
-                    ? "Unknown persona in lobby login"
-                    : "Unable to look up persona in lobby login",
-                {
-                    connectionId: this.connectionId,
-                    personaId: inboundMessage._userId,
-                    error,
-                },
-            );
-            const outboundMessage = createLegacyErrorPacket(NPS_REFUSED);
+            // TODO: parse error and return approprate code
+            const outboundMessage = createLegacyErrorPacket(NPS_INVALID_KEY);
 
             return {
                 connectionId: this.connectionId,
@@ -122,6 +107,7 @@ class PacketProcessor {
                     customerId,
                     err,
                 });
+                // TODO: parse error and return approprate code
 
                 const outboundMessage =
                     createLegacyErrorPacket(NPS_INVALID_KEY);
@@ -151,7 +137,6 @@ class PacketProcessor {
         }
 
         // We have a session, we are good to go!
-        setConnectionUserId(this.connectionId, inboundMessage._userId);
         await this.sessionStore.updateConnection(
             this.connectionId,
             new LoginInfoMessage()._userId,

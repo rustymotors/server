@@ -70,7 +70,7 @@ export async function processEncryptedGameCommand(
 
 	if (typeof processor === "undefined") {
 		const err = `No processor found for message ID: ${decryptedMessage.header.getId()}`;
-		defaultLogger.error(err);
+		defaultLogger.fatal(err);
 		throw Error(err);
 	}
 

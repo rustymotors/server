@@ -30,11 +30,11 @@ export class MessageBufferOld extends BytableBuffer {
 		return this._header.messageLength;
 	}
 
-	get data() {
+	override get data() {
 		return this._buffer;
 	}
 
-	set data(buffer) {
+	override set data(buffer) {
 		this.buffer = buffer;
 	}
 

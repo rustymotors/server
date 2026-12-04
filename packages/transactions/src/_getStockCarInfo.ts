@@ -1,8 +1,8 @@
-import { MessageNode } from "rusty-motors-shared";
+import { OldServerMessage } from "rusty-motors-shared";
 import { GenericRequestMessage } from "./GenericRequestMessage.js";
 import { StockCar } from "./StockCar.js";
 import { StockCarInfoMessage } from "./StockCarInfoMessage.js";
-import type { MessageHandlerArgs, MessageHandlerResult } from "./types.js";
+import type { MessageHandlerArgs, MessageHandlerResult } from "./handlers.js";
 import { getServerLogger } from "rusty-motors-shared";
 
 const defaultLogger = getServerLogger("handlers/_getStockCarInfo");
@@ -32,11 +32,11 @@ export async function _getStockCarInfo({
 
 	log.debug(`Sending Message: ${stockCarInfoMessage.toString()}`);
 
-	const responsePacket = new MessageNode();
-	responsePacket.sequence = packet.sequenceNumber;
-	responsePacket.setPayloadEncryption(true);
+	const responsePacket = new OldServerMessage();
+	responsePacket._header.sequence = packet.sequenceNumber;
+	responsePacket._header.flags = 8;
 
-	responsePacket.setDataBuffer(stockCarInfoMessage.serialize());
+	responsePacket.setBuffer(stockCarInfoMessage.serialize());
 
 	return { connectionId, messages: [responsePacket] };
 }
