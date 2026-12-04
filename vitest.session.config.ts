@@ -48,7 +48,6 @@ export default defineConfig({
                 "bin/**/*.ts",
                 "interfaces",
                 "vite.config.ts",
-                "instrument.mjs",
                 "commitlint.config.js",
                 "packages/pklib-ts",
                 "**/coverage/**",
@@ -59,6 +58,9 @@ export default defineConfig({
         // Include all tests, including session tests
         exclude: [
             "packages/pklib-ts",
+            "**/.claude/**",
+            // compiled output; stale copies of tests would run against old code
+            "**/dist/**",
             ...configDefaults.exclude
             // Note: session tests are NOT excluded here
         ],

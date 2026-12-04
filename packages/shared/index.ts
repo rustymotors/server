@@ -1,4 +1,13 @@
 import type { MessageQueue } from './src/MessageQueue.js';
+export {
+    joinChannel,
+    leaveChannel,
+    leaveAllChannels,
+    getChannelMembers,
+    getConnectionChannels,
+    setConnectionUserId,
+    getConnectionIdByUserId,
+} from './src/ChannelMembership.js';
 export { requireEnv } from './src/requireEnv.js';
 export { hexToBuffer, parsePacket, formatParsedPacket, type ParsedPacket, type PacketProtocol } from './src/parsePacket.js';
 export { SubThread } from './src/SubThread.js';
@@ -18,16 +27,12 @@ export type {
 } from './src/database/interfaces.js';
 export { SerializedBuffer } from './src/SerializedBuffer.js';
 // SerializedBufferOld removed - use BytableBuffer instead
-export { RawMessage } from './src/RawMessage.js';
 export { ServerMessage } from './src/ServerMessage.js';
 // AbstractSerializable and SerializableMixin removed - use Bytable* classes instead
-export { NPSMessage } from './src/NPSMessage.js';
-export { OldServerMessage } from './src/OldServerMessage.js';
 export { MessageBufferOld } from './src/MessageBufferOld.js';
 export { serializeString } from './src/serializeString.js';
 export { deserializeString } from './src/deserializeString.js';
 export { serializeStringRaw } from './src/serializeStringRaw.js';
-export { MessageNodeOld } from './src/MessageNodeOld.js';
 export { Timestamp } from './src/TimeStamp.js';
 export {
     McosEncryptionPair,

@@ -2,9 +2,9 @@ import {
     fetchStateFromDatabase,
     findSessionByConnectionId,
 } from "rusty-motors-shared";
-import { OldServerMessage } from "rusty-motors-shared";
+import { MessageNode } from "rusty-motors-shared";
 import { GenericRequestMessage } from "./GenericRequestMessage.js";
-import type { MessageHandlerArgs, MessageHandlerResult } from "./handlers.js";
+import type { MessageHandlerArgs, MessageHandlerResult } from "./types.js";
 import { getServerLogger } from "rusty-motors-shared";
 import { dbBuyNewPart } from "../../database/src/cache.js";
 import { GenericReplyMessage } from "./GenericReplyMessage.js";
@@ -40,15 +40,16 @@ export async function _buyNewPart({
 
     const newPartMessage = new GenericReplyMessage()
     newPartMessage.msgNo = 101;
-    newPartMessage.result.writeInt32LE(newPartId)
+    newPartMessage.msgReply = 176
+    newPartMessage.value.writeInt32LE(newPartId)
 
-    const responsePacket = new OldServerMessage();
-    responsePacket._header.sequence = packet.sequenceNumber;
-    responsePacket._header.flags = 8;
+    const responsePacket = new MessageNode();
+    responsePacket.sequence = packet.sequenceNumber;
+    responsePacket.setPayloadEncryption(true);
 
     log.debug(newPartMessage.toString())
 
-    responsePacket.setBuffer(newPartMessage.serialize());
+    responsePacket.setDataBuffer(newPartMessage.serialize());
 
     return { connectionId, messages: [responsePacket] };
 }

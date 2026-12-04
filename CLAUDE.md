@@ -141,7 +141,7 @@ Responses serialized and sent via MessageQueue
 
 **Database Layer** (`packages/database`)
 - **SQLite** (better-sqlite3): Local session cache, login credentials (bcrypt hashed)
-- **PostgreSQL** (Sentry/Sequelize): Persistent game data (vehicles, parts, brands, players)
+- **PostgreSQL** (Slonik/Sequelize): Persistent game data (vehicles, parts, brands, players)
 - Demo user: `admin/admin`
 
 ### Package Organization
@@ -219,7 +219,6 @@ Set `RECORD_SESSIONS=true` environment variable to record all socket traffic to 
 The project uses multiple logging systems:
 - **Roarr**: Primary structured logging
 - **Pino**: Fastify web server logging
-- **Sentry**: Error tracking and monitoring (configured via `SENTRY_DSN`)
 
 ### Testing Strategy
 
@@ -280,7 +279,7 @@ For detailed guides on extending the server:
 <!-- gitnexus:start -->
 # GitNexus — Code Intelligence
 
-This project is indexed by GitNexus as **server** (7588 symbols, 17791 relationships, 300 execution flows). Use the GitNexus MCP tools to understand code, assess impact, and navigate safely.
+This project is indexed by GitNexus as **server** (8459 symbols, 19818 relationships, 300 execution flows). Use the GitNexus MCP tools to understand code, assess impact, and navigate safely.
 
 > If any GitNexus tool warns the index is stale, run `npx gitnexus analyze` in terminal first.
 
