@@ -49,7 +49,7 @@ export async function handleLoginData({
 		);
 		return result;
 	} catch (error) {
-		const err = Error(`[${connectionId}] Error in login service`, {
+		const err = Error(`[${connectionId}] Error in login service: ${(error as Error).message}`, {
 			cause: error,
 		});
 		throw err;

@@ -1,7 +1,7 @@
 import { privateDecrypt } from "node:crypto";
 import { readFileSync } from "node:fs";
 
-import { type Configuration, getServerLogger, type ServerLogger,  } from "rusty-motors-shared";
+import { type Configuration, getServerLogger, type ServerLogger, } from "rusty-motors-shared";
 import { LegacyMessage } from "rusty-motors-shared";
 
 const SESSION_KEY_START = 52;
@@ -112,12 +112,20 @@ export class NPSUserStatus extends LegacyMessage {
 		}
 	}
 
+	// TODO: Check the file exists as part of the pre-flight checks and throw an error if it doesn't exist
 	private loadPrivateKeyContents() {
-		if (this._config.privateKeyFile === "") {
-			throw Error("No private key file specified");
+		try {
+			if (this._config.privateKeyFile === "") {
+				throw Error("No private key file specified");
+			}
+			const privatekeyContents = readFileSync(this._config.privateKeyFile);
+			return privatekeyContents;
+		} catch (error) {
+			this.log.error(`Error loading private key file: ${(error as Error).message}`);
+			const err = new Error(`Error loading private key file: ${(error as Error).message}`);
+			err.cause = error;
+			throw err;
 		}
-		const privatekeyContents = readFileSync(this._config.privateKeyFile);
-		return privatekeyContents;
 	}
 
 	toJSON() {
@@ -141,9 +149,9 @@ export class NPSUserStatus extends LegacyMessage {
 		message = message.concat(
 			`NPSUserStatus,
         ${JSON.stringify({
-					contextId: this.contextId,
-					sessionkey: this.sessionKey,
-				})}`,
+				contextId: this.contextId,
+				sessionkey: this.sessionKey,
+			})}`,
 		);
 		return message;
 	}
@@ -156,14 +164,14 @@ export class NPSUserStatus extends LegacyMessage {
  * @returns An object containing the session key length, session key (in hex format), and expiration time.
  */
 export function parseNPSSessionKey(buffer: Buffer): NPSSessionKey {
-try {
+	try {
 		const sessionKeyLength = buffer.readUInt16BE(0);
 		const sessionKey = buffer.subarray(2, sessionKeyLength + 2).toString("hex");
 		const expires = buffer.readInt32BE(sessionKeyLength + 2);
 		return { sessionKeyLength, sessionKey, expires };
-} catch (error) {
-	const err = new Error(`Error parsing session key: ${(error as Error).message}`);
-	err.cause = error;
-	throw err;
-}
+	} catch (error) {
+		const err = new Error(`Error parsing session key: ${(error as Error).message}`);
+		err.cause = error;
+		throw err;
+	}
 }
