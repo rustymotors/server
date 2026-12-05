@@ -209,6 +209,7 @@ async function handlePartCatalog(
 	const aptId = parseInt(url.searchParams.get("apt") ?? "-1", 10);
 	const blockFamilyId = parseInt(url.searchParams.get("bf") ?? "0", 10);
 
+	// FIXME: This methos does not exist in the database provider, we need to implement it
 	const ids = await databaseProvider.getGameDataStore().getPartCatalog(aptId, blockFamilyId);
 
 	return {
@@ -326,8 +327,10 @@ async function handleWebUrl(
 	log.debug(`Request for url # ${id}`)
 
 	if (id === '58') {
+		// TODO: Use handlePartCatalog to avoid code duplication
 		const aptId = parseInt(url.searchParams.get("apt") ?? "-1", 10);
 		const blockFamilyId = parseInt(url.searchParams.get("bf") ?? "0", 10);
+		// FIXME: This methos does not exist in the database provider, we need to implement it
 		const ids = await databaseProvider.getGameDataStore().getPartCatalog(aptId, blockFamilyId);
 		return {
 			headers: { "Content-Type": "text/plain" },
