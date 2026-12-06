@@ -1,7 +1,8 @@
 import type { DatabasePool } from 'slonik';
-import { getDatabase } from '../services/database.js';
+import { getDatabase, type TAbstractPartType } from '../services/database.js';
 import { getServerLogger } from 'rusty-motors-shared';
 import { buildVehiclePartTree, saveVehicle, saveVehiclePartTree } from '../cache.js';
+import type { TPart } from '../../index.ts';
 
 // Lazy initialization - only connect when needed
 let slonik: Awaited<ReturnType<typeof getDatabase>>["slonik"] | null = null;
@@ -29,18 +30,19 @@ async function getAbstractPartTypeIDForBrandedPartID(
     connection: DatabasePool,
     brandedPartId: number,
 ): Promise<number> {
+    const { sql } = await ensureDatabase();
     const abstractPartTypeId = await connection.one(sql.typeAlias('abstractPartType')`
         SELECT pt.abstract_part_type_id
         FROM branded_part bp
         inner join part_type pt on bp.part_type_id = pt.part_type_id
         WHERE bp.branded_part_id = ${brandedPartId}
-    `);
+    `) as TAbstractPartType | null;
 
     if (!abstractPartTypeId) {
         log.error(`branded part with id ${brandedPartId} does not exist`);
         throw new Error(`branded part with id ${brandedPartId} does not exist`);
     }
-    return abstractPartTypeId.abstract_part_type_id;
+    return abstractPartTypeId;
 }
 
 // async function isAbstractPartTypeAVehicle(
@@ -433,14 +435,14 @@ where v.vehicle_id = ${vehicleId}
     // Get the parts for the vehicle
     const parts = await (async (): Promise<PartEntry[]> => {
             const parts = [];
-            const rawParts = await slonik.many(sql.typeAlias('part')`
+            const rawParts = await slonik.many(sql.typeAlias('part') as TPart[]`
         SELECT *
         FROM part p1
         inner join part p2 on p1.part_id = p2.parent_part_id
         WHERE p1.part_id = ${vehicleId} OR p1.parent_part_id = ${vehicleId}
     `);
 
-    log.debug({ rawParts }, 'rawParts');
+    log.debug("rawParts", { rawParts });
 
             for (const rawPart of rawParts) {
                 parts.push({
@@ -464,7 +466,7 @@ where v.vehicle_id = ${vehicleId}
         throw new Error(`No parts found for vehicle with id ${vehicleId}`);
     }
 
-    log.debug({ parts }, 'parts');
+    log.debug("parts", { parts });
 
     vehicle.parts = parts;
 
@@ -494,7 +496,7 @@ export async function getOwnedVehiclesForPerson(
 from public.part p
 inner join public.vehicle v on v.vehicle_id = p.part_id
 where p.owner_id = ${personId};
-    `);
+    `) as TPart[];
     for (const part of parts) {
         cars.push({
             partId: part.part_id,

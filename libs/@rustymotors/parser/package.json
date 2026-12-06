@@ -11,7 +11,7 @@
   "license": "AGPL-3.0-only",
   "type": "module",
   "devDependencies": {
-    "@types/node": "^24.9.0"
+    "@types/node": "^26.6.11"
   },
   "dependencies": {
     "typescript": "^5.9.3"

@@ -4,9 +4,7 @@ import { z } from "zod";
 let slonik: DatabasePool;
 let sql: ReturnType<typeof createSqlTag>;
 
-function initSQL() {
-    return createSqlTag({
-        typeAliases: {
+const typeAliases =     {    
             vehicleWithOwner: z.object({
                 vehicle_id: z.number(),
                 skin_id: z.number(),
@@ -134,9 +132,18 @@ function initSQL() {
                 cars_lost: z.number(),
                 cars_won: z.number()
             })
-        },
-    });
+        
+    }
+
+
+function initSQL() {
+    return createSqlTag(
+        {typeAliases},
+    );
 }
+
+export type TAbstractPartType = typeof  typeAliases.abstractPartType;
+export type TPart = typeof  typeAliases.part;
 
 export async function getSlonik(): Promise<{
     slonik: DatabasePool;

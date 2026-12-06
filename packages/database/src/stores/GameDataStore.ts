@@ -40,6 +40,11 @@ export class GameDataStore implements IGameDataStore {
     constructor(databaseUrl: string) {
         this.databaseUrl = databaseUrl;
     }
+    
+    // TODO: Implement getPartCatalog method to fetch part catalog for a given aptId and blockFamilyId
+    getPartCatalog(aptId: number, blockFamilyId: number): Promise<number[]> {
+        throw new Error(aptId + " and " +  blockFamilyId + " was requested, but Method not implemented.");
+    }
 
     private initSQL() {
         return createSqlTag({

@@ -108,18 +108,18 @@ export type {
     LegacyHandlerResult,
 } from './src/handlers/index.js';
 export {
-    HandlerError,
+    type HandlerError,
     wrapHandlerError,
     withErrorBoundary,
     createValidationError,
-    createUnsupportedMessageError,
+    // createUnsupportedMessageError,
     createNoEncryptionError,
     createNoSessionError,
-    MessageHandlerRegistry,
+    // MessageHandlerRegistry,
     createHandlerContext,
     createHandlerContextWithServices,
     createTestContext,
-    ResponseBuilder,
+    // ResponseBuilder,
 } from './src/handlers/index.js';
 export type {
     HandlerServices,

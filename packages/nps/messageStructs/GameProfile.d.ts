@@ -1,0 +1,33 @@
+import type { ISerializable } from "rusty-motors-nps";
+export declare class GameProfile implements ISerializable {
+    customerId: number;
+    profileName: string;
+    serverId: number;
+    createStamp: number;
+    lastLoginStamp: number;
+    numberGames: number;
+    profileId: number;
+    isOnline: boolean;
+    gamePurchaseStamp: number;
+    gameSerialNumber: string;
+    timeOnline: number;
+    timeInGame: number;
+    gameBlob: Buffer;
+    personalBlob: Buffer;
+    pictureBlob: Buffer;
+    dnd: boolean;
+    gameStartStamp: number;
+    currentKey: string;
+    profileLevel: number;
+    shardId: number;
+    constructor();
+    serialize(): Buffer;
+    deserialize(data: Buffer): GameProfile;
+    getByteSize(): number;
+    static new(): GameProfile;
+    static fromBytes(data: Buffer): GameProfile;
+    toBytes(): Buffer;
+    toString(): string;
+    toHex(): string;
+    getSize(): number;
+}

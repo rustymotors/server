@@ -19,6 +19,7 @@
 	"license": "AGPL-3.0",
 	"dependencies": {
 		"@rustymotors/binary": "*",
+		"@types/node": "^26.6.11",
 		"@vitest/ui": "^4.1.5",
 		"rusty-motors-database": "",
 		"rusty-motors-nps": "",

@@ -27,21 +27,21 @@ import type { MessageHandlerResult } from '../types.js';
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type TransactionsHandlerFn = (args: any) => Promise<MessageHandlerResult>;
 
-interface TransactionsHandlerEntry {
+interface TransactionsHandler {
     opCode: number;
     name: string;
     handler: TransactionsHandlerFn;
 }
 
 class TransactionsRegistry {
-    private readonly handlers = new Map<number, TransactionsHandlerEntry>();
+    private readonly handlers = new Map<number, TransactionsHandler>();
 
-    register(entry: TransactionsHandlerEntry): this {
+    register(entry: TransactionsHandler): this {
         this.handlers.set(entry.opCode, entry);
         return this;
     }
 
-    getHandler(opCode: number): TransactionsHandlerEntry | undefined {
+    getHandler(opCode: number): TransactionsHandler | undefined {
         return this.handlers.get(opCode);
     }
 }

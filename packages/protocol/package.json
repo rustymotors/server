@@ -29,6 +29,7 @@
 	},
 	"dependencies": {
 		"@rustymotors/binary": "*",
+		"@types/node": "^26.6.11",
 		"@vitest/ui": "^4.1.5",
 		"winston-daily-rotate-file": "^5.0.0"
 	}

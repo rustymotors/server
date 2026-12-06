@@ -20,13 +20,13 @@ export interface SerializableServerMessage extends SerializableInterface {
 	setDataBuffer(data: Buffer): void;
 }
 
-export enum MessageSources {
-	CLIENT = "CLIENT",
-	LOGIN_SERVER = "LOGIN_SERVER",
-	PERSONA_SERVER = "PERSONA_SERVER",
-	CHAT_SERVER = "CHAT_SERVER",
-	GAME_SERVER = "GAME_SERVER",
-	TRANSACTION_SERVER = "TRANSACTION_SERVER",
+export class MessageSources {
+	static CLIENT = "CLIENT";
+	static LOGIN_SERVER = "LOGIN_SERVER";
+	static PERSONA_SERVER = "PERSONA_SERVER";
+	static CHAT_SERVER = "CHAT_SERVER";
+	static GAME_SERVER = "GAME_SERVER";
+	static TRANSACTION_SERVER = "TRANSACTION_SERVER";
 }
 
 export interface IServerMessage {

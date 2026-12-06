@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, type PathLike } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -68,8 +68,11 @@ export function defaultPartsCatalogTsvPath(): string {
  */
 export class TsvPartsCatalog implements PartsCatalog {
     private cache: PartCatalogRow[] | null = null;
+    tsvPath: PathLike;
 
-    constructor(private readonly tsvPath: string) {}
+    constructor( tsvPath: string) {
+        this.tsvPath = tsvPath;
+    }
 
     async getRows(
         abstractPartTypeId?: number,

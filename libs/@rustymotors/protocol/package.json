@@ -4,6 +4,7 @@
     "private": true,
     "dependencies": {
         "@rustymotors/logging": "",
+        "@types/node": "^26.6.11",
         "rusty-motors-shared": ""
     },
     "type": "module",

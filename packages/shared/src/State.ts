@@ -6,7 +6,7 @@
  */
 
 // eslint-disable-next-line no-unused-vars
-import type { Cipher, Decipher } from "crypto";
+import type { Cipheriv, Decipheriv } from "node:crypto";
 import type { BufferSerializer } from "rusty-motors-protocol";
 import type { ServerLogger } from "../index.js";
 import type { BytableBuffer } from "@rustymotors/binary";
@@ -40,8 +40,8 @@ import type { BytableBuffer } from "@rustymotors/binary";
  * A pair of encryption ciphers.
  */
 export class McosEncryptionPair {
-	_cipher: Cipher;
-	_decipher: Decipher;
+	_cipher: Cipheriv;
+	_decipher: Decipheriv;
 	/**
 	 * Create a new encryption pair.
 	 *
@@ -51,7 +51,7 @@ export class McosEncryptionPair {
 	 * @param {module:crypto.Cipher} cipher The cipher to use for encryption.
 	 * @param {module:crypto.Decipher} decipher The decipher to use for decryption.
 	 */
-	constructor(cipher: Cipher, decipher: Decipher) {
+	constructor(cipher: Cipheriv, decipher: Decipheriv) {
 		this._cipher = cipher;
 		this._decipher = decipher;
 	}

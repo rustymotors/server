@@ -33,11 +33,10 @@ export function wrapHandlerError(
     const cause = error instanceof Error ? error : undefined;
 
     const handlerError = new HandlerError(
-        `[${connectionId}] Error in ${handlerName}: ${message}`,
-        'HANDLER_ERROR',
         connectionId,
-        cause
+        `[${connectionId}] Error in ${handlerName}: ${message}`,
     );
+    handlerError.cause = cause;
 
     return handlerError;
 }
@@ -94,9 +93,8 @@ export function createValidationError(
     reason: string
 ): HandlerError {
     return new HandlerError(
+        connectionId,
         `[${connectionId}] Validation failed for ${fieldName}: ${reason}`,
-        'VALIDATION_ERROR',
-        connectionId
     );
 }
 
@@ -107,16 +105,16 @@ export function createValidationError(
  * @param messageCode - The unsupported message code
  * @returns A HandlerError with UNSUPPORTED_MESSAGE code
  */
-export function createUnsupportedMessageError(
-    connectionId: string,
-    messageCode: number
-): HandlerError {
-    return new HandlerError(
-        `[${connectionId}] Unsupported message code: 0x${messageCode.toString(16)}`,
-        'UNSUPPORTED_MESSAGE',
-        connectionId
-    );
-}
+// export function createUnsupportedMessageError(
+//     connectionId: string,
+//     messageCode: number,
+//     message: string
+// ): HandlerError {
+//     return new HandlerError(
+//         connectionId,
+//         `[${connectionId}] Unsupported message code: 0x${messageCode.toString(16)}`,
+//     );
+// }
 
 /**
  * Creates an error for missing encryption session.
@@ -126,9 +124,8 @@ export function createUnsupportedMessageError(
  */
 export function createNoEncryptionError(connectionId: string): HandlerError {
     return new HandlerError(
-        `[${connectionId}] No encryption session found`,
-        'NO_ENCRYPTION',
-        connectionId
+        connectionId,
+        `[${connectionId}] No encryption session found`
     );
 }
 
@@ -140,8 +137,7 @@ export function createNoEncryptionError(connectionId: string): HandlerError {
  */
 export function createNoSessionError(connectionId: string): HandlerError {
     return new HandlerError(
-        `[${connectionId}] No user session found`,
-        'NO_SESSION',
-        connectionId
+        connectionId,
+        `[${connectionId}] No user session found`
     );
 }

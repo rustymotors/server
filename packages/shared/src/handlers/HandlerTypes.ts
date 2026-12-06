@@ -67,36 +67,12 @@ export interface MessageHandler<TMessage, TResult = BytableBuffer> {
  * Provides structured error information for logging and monitoring.
  */
 export class HandlerError extends Error {
-    public override readonly name = 'HandlerError';
-
-    constructor(
-        message: string,
-        /** Error code for categorization (e.g., 'HANDLER_ERROR', 'VALIDATION_ERROR') */
-        public readonly code: string,
-        /** Connection ID where the error occurred */
-        public readonly connectionId: string,
-        /** Original error that caused this error */
-        public override readonly cause?: Error
-    ) {
+    connectionId: string;
+    constructor(connectionId: string, message?: string) {
         super(message);
-        // Maintains proper stack trace for where error was thrown (V8 engines)
-        if (Error.captureStackTrace) {
-            Error.captureStackTrace(this, HandlerError);
-        }
-    }
-
-    /**
-     * Creates a JSON-serializable representation for logging.
-     */
-    toJSON(): Record<string, unknown> {
-        return {
-            name: this.name,
-            message: this.message,
-            code: this.code,
-            connectionId: this.connectionId,
-            cause: this.cause?.message,
-            stack: this.stack,
-        };
+        this.name = 'HandlerError';
+        this.connectionId = connectionId;
+        this.message = super.message + '[' + connectionId + '] ' + (message ?? '');
     }
 }
 

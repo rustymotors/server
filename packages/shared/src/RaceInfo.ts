@@ -43,7 +43,7 @@ export class RaceInfo implements Serializable {
     private _raceType; // 1
     private _turfId; // 1
     private _multiRoundLimit; // 1
-    private _racingState: RaceState; // 1
+    private _racingState: number // RaceState; // 1 byte
     private _numberHumanPlayers; // 1
     private _numberAIPlayers; // 1
     private _humanResultsCount; // 1
@@ -308,7 +308,7 @@ export class Racer implements Serializable {
     private _cashWon; // 4
     private _racePoints; // 2
     private _resultFlags; // 4
-    private _status: RacerStatus; // 1
+    private _status: number //  RacerStatus; // 1 byte
     private _isHuman: Bool = new Bool(); // 1
     private _wantsToRaceAgain: Bool = new Bool(); // 1
     private _numRoundsWon; // 1
@@ -610,21 +610,21 @@ export class PostRacePlayerCRCList implements Serializable {
     }
 }
 
-export enum RacerStatus {
-    Empty = 0,
-    Racing = 1,
-    Aborted = 3,
-    Faulted = 4,
-    DidNotFinish = 5,
-    Quit = 6,
-    Finished = 7,
+export class RacerStatus {
+    static Empty = 0;
+    static Racing = 1;
+    static Aborted = 3;
+    static Faulted = 4;
+    static DidNotFinish = 5;
+    static Quit = 6;
+    static Finished = 7;
 }
 
-export enum RaceState {
-    Empty = 0,
-    Racing = 1,
-    RoundResolved = 2,
-    RacersResolved = 3,
+export class RaceState {
+    static Empty = 0;
+    static Racing = 1;
+    static RoundResolved = 2;
+    static RacersResolved = 3;
 }
 
 export const MAX_HUMANS_ALLOWED_IN_RACE = 4;

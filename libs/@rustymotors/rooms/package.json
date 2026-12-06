@@ -3,7 +3,8 @@
     "version": "0.0.1",
     "private": true,
     "dependencies": {
-        "@rustymotors/binary": "*"
+        "@rustymotors/binary": "*",
+        "@types/node": "^26.6.11"
     },
     "type": "module",
     "main": "src/index.js",
