@@ -1073,8 +1073,8 @@ MCCarInfo =
 ### 5.12. Righteous Rides Messages (458-460)
 
 Righteous Rides uses a raw vehicle catalog, a per-persona purchased-car list,
-and a purchase request. These layouts were supplied for protocol documentation;
-the exact maximum list sizes have not been established.
+and a purchase request. These layouts were reconstructed through reverse
+engineering and have not been tested against a live server.
 
 All fields use MCOTS little-endian byte order. The `msgNo` field contains the
 message's own ID in both request and response. Requests 458 and 459 consist of
