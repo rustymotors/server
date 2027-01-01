@@ -10,6 +10,7 @@
 
 | Version | Date | Changes |
 |---------|------|---------|
+| 0.3.1 | 2027-01-01 | Documented Righteous Rides messages 458-460 |
 | 0.3.0 | 2026-09-30 | Rewrote 4.3 (0x601) from client binary; added login exchange and sub-message rules to 4.2/4.3; header validation note in 4.1; fixed 6.2 |
 | 0.2.0 | 2026-01-20 | Added section 4.6: Room/Game Server Protocol (ports 9000-9014, 9500-9508) |
 | 0.1.0 | 2026-01-11 | Initial release |
@@ -1069,6 +1070,88 @@ MCCarInfo =
     parts: noParts * Part ;
 ```
 
+### 5.12. Righteous Rides Messages (458-460)
+
+Righteous Rides uses a raw vehicle catalog, a per-persona purchased-car list,
+and a purchase request. These layouts were supplied for protocol documentation;
+the exact maximum list sizes have not been established.
+
+All fields use MCOTS little-endian byte order. The `msgNo` field contains the
+message's own ID in both request and response. Requests 458 and 459 consist of
+the message ID followed by eight zero bytes; the meaning of those bytes is
+unknown. Variable-length arrays in responses are sized by `noCars`; an empty
+list has `noCars = 0` and no array entries. No separate end-of-list sentinel
+or continuation field is defined by these structures. The supplied information
+expects each list to fit in one message, but this has not been confirmed by a
+wire capture.
+
+#### MC_RR_GET_RAW_LIST (458)
+
+The server returns the raw Righteous Rides catalog in response to message 458.
+
+```ebnf
+RighteousRidesGetRawListRequest =
+    msgNo: WORD ,              (* 458 *)
+    zeroBytes: 8 * BYTE ;      (* observed as all zero *)
+
+RighteousRidesCar =
+    brandedPartID: DWORD ,
+    retailPrice: DWORD ,       (* StockCarAttributes.RetailPrice_RR *)
+    minLevel: WORD ;
+
+RighteousRidesRawListMsg =
+    msgNo: WORD ,              (* 458 *)
+    noCars: WORD ,
+    carInfo: noCars * RighteousRidesCar ;
+```
+
+The fixed header is 4 bytes and each car record is 10 bytes, so the message
+payload size is `4 + (10 * noCars)` bytes. Within each record,
+`brandedPartID` is at offset 0, `retailPrice` at offset 4, and `minLevel` at
+offset 8.
+
+#### MC_RR_GET_ALREADY_PURCHASED_LIST (459)
+
+The server returns the Righteous Rides cars already purchased by the persona
+in response to message 459.
+
+```ebnf
+RighteousRidesGetAlreadyPurchasedListRequest =
+    msgNo: WORD ,              (* 459 *)
+    zeroBytes: 8 * BYTE ;      (* observed as all zero *)
+
+RighteousRidesPurchasedMsg =
+    msgNo: WORD ,              (* 459 *)
+    noCars: WORD ,
+    carBPT: noCars * DWORD ;
+```
+
+The fixed header is 4 bytes and each purchased-car branded-part ID is 4 bytes,
+so the message payload size is `4 + (4 * noCars)` bytes.
+
+#### MC_RR_PURCHASE_CAR (460)
+
+The client requests a purchase with message 460. The purchase response is an
+updated `RighteousRidesPurchasedMsg` (message 459), rather than a generic
+success reply. Failure behavior is not specified by the supplied layout.
+
+```ebnf
+PurchaseRighteousRidesCarMsg =
+    msgNo: WORD ,              (* 460 *)
+    brandedPartID: DWORD ,
+    skinID: DWORD ,
+    tradeInVehicleID: DWORD ;
+```
+
+The request payload is 14 bytes: `msgNo` at offset 0, `brandedPartID` at
+offset 2, `skinID` at offset 6, and `tradeInVehicleID` at offset 10.
+
+Example catalog entry reported for the first offer, the 1964 Chevrolet Impala
+SS: `brandedPartID = 20217`, `retailPrice = 45880` (the
+`RetailPrice_RR` value), and `minLevel = 5`. These offer values were reported
+for the issue; the checked-in database schema uses a generic `retail_price`
+column and does not independently verify the Righteous Rides-specific value.
+
 ---
 
 ## 6. Connection Flow
@@ -1400,6 +1483,9 @@ algorithm.
 | 123 | MC_VEHICLE_INFO | S→C | Complete vehicle data |
 | 141 | MC_STOCK_CAR_INFO | Both | Stock car inventory |
 | 142 | MC_PURCHASE_STOCK_CAR | C→S | Purchase a stock car |
+| 458 | MC_RR_GET_RAW_LIST | Both | Request raw catalog; response uses the same ID |
+| 459 | MC_RR_GET_ALREADY_PURCHASED_LIST | Both | Request purchased list; response uses the same ID |
+| 460 | MC_RR_PURCHASE_CAR | C→S | Purchase a Righteous Rides car; server replies with updated message 459 |
 | 145 | MC_GET_COMPLETE_VEHICLE_INFO | C→S | Request vehicle details |
 | 161 | MC_GET_PLAYERS_VEHICLES | C→S | Get vehicles for players |
 | 163 | MC_UPDATE_CACHED_VEHICLE | C→S | Update vehicle cache |
