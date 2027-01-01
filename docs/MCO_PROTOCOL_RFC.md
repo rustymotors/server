@@ -1096,7 +1096,7 @@ RighteousRidesGetRawListRequest =
 
 RighteousRidesCar =
     brandedPartID: DWORD ,
-    retailPrice: DWORD ,       (* StockCarAttributes.RetailPrice_RR *)
+    retailPrice: DWORD ,       (* placeholder name; source unknown *)
     minLevel: WORD ;
 
 RighteousRidesRawListMsg =
@@ -1147,10 +1147,12 @@ The request payload is 14 bytes: `msgNo` at offset 0, `brandedPartID` at
 offset 2, `skinID` at offset 6, and `tradeInVehicleID` at offset 10.
 
 Example catalog entry reported for the first offer, the 1964 Chevrolet Impala
-SS: `brandedPartID = 20217`, `retailPrice = 45880` (the
-`RetailPrice_RR` value), and `minLevel = 5`. These offer values were reported
-for the issue; the checked-in database schema uses a generic `retail_price`
-column and does not independently verify the Righteous Rides-specific value.
+SS: `brandedPartID = 20217`, `retailPrice = 45880`, and `minLevel = 5`.
+These values were reported for the issue and have not been independently
+verified. `retailPrice` is a placeholder field name: its data source is
+unknown, and no Righteous Rides-specific price field or original database
+stored function has been confirmed. Whether these offers later used a normal
+car-lot source is also unknown.
 
 ---
 
